@@ -5,7 +5,6 @@ import { Toaster } from "sonner";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import LoginPage from "@/pages/LoginPage";
 import Dashboard from "@/pages/Dashboard";
-import HowToInstall from "@/pages/HowToInstall";
 
 function ProtectedRoute({ children }) {
   const { user } = useAuth();
@@ -28,7 +27,6 @@ function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-            <Route path="/setup" element={<ProtectedRoute><HowToInstall /></ProtectedRoute>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
