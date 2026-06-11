@@ -185,13 +185,12 @@ body::after {
   position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
-  padding: 20px;
-  transition: border-color 0.18s ease, transform 0.18s ease, background 0.18s ease;
+  padding: 18px;
+  transition: border-color 0.18s ease, transform 0.18s ease, background 0.18s ease, padding 0.2s ease;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  min-height: 220px;
+  gap: 12px;
 }
 .proj-card:hover {
   border-color: var(--border-hi);
