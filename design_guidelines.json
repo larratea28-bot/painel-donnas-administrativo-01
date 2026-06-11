@@ -1,0 +1,122 @@
+{
+  "theme": "dark",
+  "archetype": "4 (Swiss & High-Contrast / Retro-Terminal)",
+  "aesthetic": "Developer Command Center / Retro-Futurism",
+  "typography": {
+    "google_fonts_url": "https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&family=JetBrains+Mono:wght@100..800&display=swap",
+    "headings": {
+      "fontFamily": "'Space Mono', monospace",
+      "strategy": "Brutalist, uppercase, tight tracking. No generic sans-serif. Used for app title, card titles, and section headers.",
+      "sizes": {
+        "h1": "text-4xl sm:text-5xl font-bold tracking-tighter uppercase",
+        "h2": "text-2xl sm:text-3xl font-bold tracking-tight uppercase",
+        "h3": "text-lg sm:text-xl font-bold uppercase",
+        "h4": "text-base font-bold uppercase"
+      }
+    },
+    "body": {
+      "fontFamily": "'JetBrains Mono', monospace",
+      "strategy": "Technical, highly legible for URLs, passwords, and stats. Used for body text, inputs, badges.",
+      "sizes": {
+        "base": "text-sm",
+        "small": "text-xs",
+        "large": "text-base"
+      }
+    }
+  },
+  "color_palette": {
+    "background": {
+      "primary": "#050505",
+      "secondary": "#0A0A0A",
+      "surface": "#121212"
+    },
+    "text": {
+      "primary": "#FFFFFF",
+      "secondary": "#A1A1AA",
+      "muted": "#52525B"
+    },
+    "borders": {
+      "default": "#27272A",
+      "hover": "#3F3F46",
+      "focus": "#10B981"
+    },
+    "status": {
+      "online": "#10B981",
+      "offline": "#EF4444",
+      "warning": "#F59E0B"
+    },
+    "accents": [
+      "#3B82F6",
+      "#8B5CF6",
+      "#EC4899",
+      "#F97316",
+      "#06B6D4"
+    ]
+  },
+  "layout_and_spacing": {
+    "strategy": "The 'Control Room' Grid. High density, technical precision, and functional hierarchy.",
+    "container": "w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
+    "grid": "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4",
+    "spacing_scale": "Strict adherence to Tailwind scale, leaning towards tight padding for cards (p-4 or p-6) to maximize data density.",
+    "border_radius": "rounded-none or max rounded-sm (2px) to maintain a sharp, brutalist terminal feel."
+  },
+  "components": {
+    "card": {
+      "base": "bg-surface border border-zinc-800 hover:border-zinc-600 transition-colors duration-200 p-5 flex flex-col relative overflow-hidden group",
+      "custom_accent": "Use a 2px absolute top or left border to indicate the project's custom accent color.",
+      "hover_state": "Slight brightness increase, reveal 'Quick Action' buttons via opacity."
+    },
+    "badges": {
+      "online": "inline-flex items-center gap-2 text-emerald-500 font-mono text-xs uppercase tracking-widest",
+      "offline": "inline-flex items-center gap-2 text-red-500 font-mono text-xs uppercase tracking-widest",
+      "indicator": "w-2 h-2 rounded-none bg-current animate-pulse"
+    },
+    "buttons": {
+      "primary": "bg-white text-black hover:bg-zinc-200 px-4 py-2 font-mono font-bold uppercase transition-all active:scale-95",
+      "secondary": "bg-transparent border border-zinc-700 hover:border-white text-white px-4 py-2 font-mono text-sm uppercase transition-all",
+      "icon": "text-zinc-400 hover:text-white transition-colors p-2"
+    },
+    "inputs": {
+      "base": "bg-black border border-zinc-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-white font-mono px-3 py-2 w-full transition-all outline-none"
+    },
+    "login_screen": {
+      "style": "Minimalist terminal prompt. Centered box, ASCII art logo, typing effect for 'Enter credentials', stark high-contrast inputs."
+    }
+  },
+  "interactions_and_motion": {
+    "hero_interaction": "When clicking 'Open Admin + Copy', trigger a scanline flash on the card, and a toast notification that types out '> Credentials copied to clipboard.' like a terminal output.",
+    "hover_effects": "Cards should have a subtle matrix-like glow or just a sharp border color change. Avoid soft, generic drop shadows.",
+    "page_load": "Sequential reveal of the dashboard, as if a command center is booting up."
+  },
+  "testing_attributes": {
+    "required": true,
+    "strategy": "All interactive elements MUST have data-testid attributes (e.g., data-testid=\"login-submit-button\", data-testid=\"copy-credentials-button\")."
+  },
+  "media": {
+    "icons": {
+      "library": "lucide-react",
+      "style": "Use technical, sharp icons (e.g., Terminal, Cpu, Server, Shield, ExternalLink, Copy)."
+    },
+    "reference_images": [
+      {
+        "url": "https://images.unsplash.com/photo-1563206767-5b18f218e8de?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODl8MHwxfHNlYXJjaHwyfHxoYWNrZXIlMjB0ZXJtaW5hbCUyMGRhc2hib2FyZHxlbnwwfHx8fDE3ODEyMDMzMjh8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Terminal aesthetic inspiration for the dashboard layout and color contrast."
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1504639725590-34d0984388bd?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODl8MHwxfHNlYXJjaHwxfHxoYWNrZXIlMjB0ZXJtaW5hbCUyMGRhc2hib2FyZHxlbnwwfHx8fDE3ODEyMDMzMjh8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Developer command center vibe for the overall mood."
+      }
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Build the dashboard using React, Tailwind CSS, and Shadcn UI components.",
+    "Apply a strict dark theme default. Backgrounds should be #050505, not the default Tailwind gray-900.",
+    "Implement the layout using a dense, bento-style 'Control Room' grid.",
+    "Cards MUST accommodate a dynamic accent color per project. Use a 2px top or left border on the card using that color.",
+    "Status badges must be custom: square pulsing indicator next to bracketed text (e.g., '[ ONLINE ]').",
+    "The 'Copy credentials + Open Admin' action is the core feature. Use `navigator.clipboard.writeText` to copy the password, open the admin URL via `window.open`, and trigger a styled Sonner toast notification.",
+    "Ensure all buttons, inputs, and clickable elements have descriptive `data-testid` attributes.",
+    "Use 'Space Mono' for all headings and 'JetBrains Mono' for body text and data values.",
+    "Create a visually distinct login screen that feels like a secure terminal entry point."
+  ]
+}
