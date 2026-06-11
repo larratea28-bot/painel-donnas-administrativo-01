@@ -80,6 +80,18 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
+  const copySiteUrl = async (e) => {
+    e.stopPropagation();
+    let url = project.site_url;
+    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("> url do site copiada");
+    } catch {
+      toast.error("> falha ao copiar url");
+    }
+  };
+
   const ping = async () => {
     setPinging(true);
     try {
@@ -202,14 +214,39 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
         >
           <KeyRound size={12} /> ADMIN
         </button>
-        <button
-          onClick={openSite}
-          className="btn-ghost"
-          data-testid={`open-site-${project.id}`}
-          style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
-        >
-          <ExternalLink size={12} /> SITE
-        </button>
+        <div style={{ display: "flex", gap: 0, border: "1px solid #27272a" }}>
+          <button
+            onClick={openSite}
+            data-testid={`open-site-${project.id}`}
+            style={{
+              flex: 1,
+              display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+              background: "transparent", color: "#fff", border: "none", borderRight: "1px solid #27272a",
+              fontFamily: "Space Mono", fontWeight: 700, textTransform: "uppercase", fontSize: 11,
+              letterSpacing: "0.05em", padding: "8px 14px", cursor: "pointer",
+              transition: "background 0.15s ease",
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = "#161616"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+          >
+            <ExternalLink size={12} /> SITE
+          </button>
+          <button
+            onClick={copySiteUrl}
+            data-testid={`copy-site-${project.id}`}
+            title="Copiar URL do site"
+            style={{
+              display: "flex", alignItems: "center", justifyContent: "center",
+              background: "transparent", color: "#a1a1aa", border: "none",
+              padding: "8px 12px", cursor: "pointer",
+              transition: "background 0.15s ease, color 0.15s ease",
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = "#161616"; e.currentTarget.style.color = "#10b981"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#a1a1aa"; }}
+          >
+            <Copy size={12} />
+          </button>
+        </div>
       </div>
 
       <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
