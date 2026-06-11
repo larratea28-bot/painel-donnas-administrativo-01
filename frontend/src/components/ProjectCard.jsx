@@ -45,20 +45,32 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
     }
     setFlash(true);
     setTimeout(() => setFlash(false), 900);
-    // open in new tab
-    window.open(project.admin_url, "_blank", "noopener,noreferrer");
-    // copy password to clipboard (priority) – user pastes it
+
+    // Build URL with auto-login hash if credentials exist.
+    // The hash (#u=..&p=..) NEVER goes to the server; only the admin LoginPage
+    // (with the snippet installed) reads it to auto-fill + submit.
+    let targetUrl = project.admin_url;
+    if (project.username && project.password) {
+      const u = encodeURIComponent(project.username);
+      const p = encodeURIComponent(project.password);
+      const sep = targetUrl.includes("#") ? "&" : "#";
+      targetUrl = `${targetUrl}${sep}u=${u}&p=${p}`;
+    }
+
+    window.open(targetUrl, "_blank", "noopener,noreferrer");
+
+    // Fallback: also copy password to clipboard (caso o painel não tenha o snippet)
     if (project.password) {
       try {
         await navigator.clipboard.writeText(project.password);
-        toast.success("> credenciais copiadas. cole no campo de senha.", {
-          description: project.username ? `user: ${project.username}` : undefined,
+        toast.success("> abrindo admin com auto-login", {
+          description: "se o painel não tiver o snippet, a senha foi copiada — basta colar.",
         });
       } catch {
-        toast.warning("> abriu admin, mas falhou copiar senha (permissão clipboard).");
+        toast.warning("> aba aberta. senha não pôde ser copiada (clipboard).");
       }
     } else {
-      toast.message("> abrindo admin (sem senha cadastrada)");
+      toast.message("> abrindo admin (sem credenciais)");
     }
   };
 

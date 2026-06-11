@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, RefreshCw, Search, LogOut, Activity, Database, Power } from "lucide-react";
+import { Plus, RefreshCw, Search, LogOut, Activity, Database, Power, Zap } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
+import { Link } from "react-router-dom";
 import ProjectCard from "@/components/ProjectCard";
 import ProjectModal from "@/components/ProjectModal";
 
@@ -94,6 +95,9 @@ export default function Dashboard() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Link to="/setup" className="btn-ghost" data-testid="setup-link" style={{ display: "flex", alignItems: "center", gap: 6, textDecoration: "none" }}>
+            <Zap size={12} /> AUTO-LOGIN SETUP
+          </Link>
           <button onClick={refreshAll} disabled={refreshing} className="btn-ghost" data-testid="refresh-all-btn" style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <RefreshCw size={12} className={refreshing ? "spin" : ""} /> {refreshing ? "VARRENDO…" : "REFRESH ALL"}
           </button>
