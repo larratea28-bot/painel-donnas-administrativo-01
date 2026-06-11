@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Terminal, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 
 const PROMPTS = [
-  "> initializing secure vault…",
-  "> verifying integrity…",
-  "> ready. authenticate to continue.",
+  "> donnas system online…",
+  "> verificando integridade…",
+  "> autentique-se para continuar.",
 ];
 
 export default function LoginPage() {
@@ -48,10 +48,10 @@ export default function LoginPage() {
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, position: "relative", zIndex: 1 }}>
       <div className="terminal-box fade-up" data-testid="login-terminal">
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 22 }}>
-          <Terminal size={18} color="#10b981" />
-          <span className="brutalist-h" style={{ fontSize: 14, letterSpacing: "0.2em" }}>
-            VAULT // v1.0
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: 22, gap: 8 }}>
+          <img src="/donnas-logo.png" alt="Donnas" style={{ height: 64, objectFit: "contain", filter: "drop-shadow(0 0 18px rgba(16,185,129,0.35))" }} />
+          <span className="brutalist-h" style={{ fontSize: 11, letterSpacing: "0.32em", color: "#52525b" }}>
+            ADMINISTRATIVO
           </span>
         </div>
 

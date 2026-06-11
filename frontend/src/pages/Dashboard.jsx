@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, RefreshCw, Search, LogOut, Activity, Database, Power } from "lucide-react";
+import { Plus, RefreshCw, Search, LogOut, Activity, Power } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
@@ -82,11 +82,9 @@ export default function Dashboard() {
       {/* ---------- HEADER ---------- */}
       <header style={{ borderBottom: "1px solid #27272a", padding: "20px 32px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <div style={{ width: 38, height: 38, border: "1px solid #10b981", display: "flex", alignItems: "center", justifyContent: "center", color: "#10b981" }}>
-            <Database size={18} />
-          </div>
+          <img src="/donnas-logo.png" alt="Donnas" style={{ height: 42, objectFit: "contain", filter: "drop-shadow(0 0 12px rgba(16,185,129,0.35))" }} />
           <div>
-            <div className="brutalist-h" style={{ fontSize: 18, letterSpacing: "0.04em" }}>PROJECT VAULT</div>
+            <div className="brutalist-h" style={{ fontSize: 16, letterSpacing: "0.06em" }}>ADMINISTRATIVO DONNAS</div>
             <div style={{ fontSize: 10, color: "#52525b", letterSpacing: "0.2em", textTransform: "uppercase" }}>
               user: {user?.username || "—"} · session active
             </div>
@@ -108,7 +106,7 @@ export default function Dashboard() {
 
       {/* ---------- STATS BAR ---------- */}
       <section style={{ padding: "20px 32px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, borderBottom: "1px solid #27272a" }}>
-        <Stat label="TOTAL" value={projects.length} icon={<Database size={14} />} color="#fff" testId="stat-total" />
+        <Stat label="TOTAL" value={projects.length} icon={<Activity size={14} />} color="#fff" testId="stat-total" />
         <Stat label="ONLINE" value={onlineCount} icon={<Activity size={14} />} color="#10b981" testId="stat-online" />
         <Stat label="OFFLINE" value={offlineCount} icon={<Power size={14} />} color="#ef4444" testId="stat-offline" />
         <Stat label="AGUARDANDO" value={unknownCount} icon={<RefreshCw size={14} />} color="#52525b" testId="stat-unknown" />
