@@ -1,10 +1,21 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Plus, RefreshCw, Search, LogOut, Activity, Power } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, RefreshCw, Search, LogOut, Activity, Power, Bell, BellOff } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import ProjectCard from "@/components/ProjectCard";
 import ProjectModal from "@/components/ProjectModal";
+import { ensureNotificationPermission, playAlertBeep, showNotification } from "@/lib/alerts";
+
+const SEEN_ALERTS_KEY = "donnas_seen_alerts_v1";
+
+function loadSeen() {
+  try { return new Set(JSON.parse(localStorage.getItem(SEEN_ALERTS_KEY) || "[]")); }
+  catch { return new Set(); }
+}
+function saveSeen(set) {
+  try { localStorage.setItem(SEEN_ALERTS_KEY, JSON.stringify([...set])); } catch {}
+}
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
@@ -15,11 +26,17 @@ export default function Dashboard() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [notifPerm, setNotifPerm] = useState(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
+  const seenAlertsRef = useRef(loadSeen());
 
   const fetchProjects = async () => {
     try {
       const { data } = await api.get("/projects");
-      setProjects(data);
+      setProjects((prev) => {
+        // Detect new alerts BEFORE replacing state
+        checkForNewAlerts(data);
+        return data;
+      });
     } catch (e) {
       console.error(e);
     } finally {
@@ -27,11 +44,46 @@ export default function Dashboard() {
     }
   };
 
+  const checkForNewAlerts = (incoming) => {
+    const seen = seenAlertsRef.current;
+    let changed = false;
+    incoming.forEach((p) => {
+      [["alert_1m_at", 1, 1], ["alert_3m_at", 3, 2]].forEach(([field, mins, severity]) => {
+        const ts = p[field];
+        if (!ts) return;
+        const key = `${p.id}:${field}:${ts}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        changed = true;
+        // Fire alert
+        playAlertBeep(severity);
+        const title = severity >= 2 ? `🚨 ${p.name} fora do ar há 3 min` : `⚠️ ${p.name} caiu`;
+        const body = `${p.site_url} sem resposta há ${mins} min`;
+        showNotification(title, body, { tag: `${p.id}-${field}` });
+        toast.error(title, { description: body, duration: 8000 });
+      });
+    });
+    if (changed) saveSeen(seen);
+  };
+
   useEffect(() => {
     fetchProjects();
-    const interval = setInterval(fetchProjects, 15000); // refresh status display
+    const interval = setInterval(fetchProjects, 10000); // refresh status display + check for alerts
     return () => clearInterval(interval);
   }, []);
+
+  const enableNotifications = async () => {
+    const perm = await ensureNotificationPermission();
+    setNotifPerm(perm);
+    if (perm === "granted") {
+      playAlertBeep(1);
+      toast.success("> alertas ativados — você será avisado quando algo cair");
+    } else if (perm === "denied") {
+      toast.error("> permissão negada. ative manualmente nas configurações do navegador.");
+    } else if (perm === "unsupported") {
+      toast.error("> navegador não suporta notificações nativas");
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -92,6 +144,15 @@ export default function Dashboard() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {notifPerm !== "granted" ? (
+            <button onClick={enableNotifications} className="btn-ghost" data-testid="enable-alerts-btn" style={{ display: "flex", alignItems: "center", gap: 6, color: "#f59e0b", borderColor: "#3f2c0a" }} title="Ativar notificações de queda">
+              <BellOff size={12} /> ATIVAR ALERTAS
+            </button>
+          ) : (
+            <span className="btn-ghost" data-testid="alerts-on-indicator" style={{ display: "flex", alignItems: "center", gap: 6, color: "#10b981", borderColor: "#0d3a2c", cursor: "default" }} title="Notificações ativas">
+              <Bell size={12} /> ALERTAS ATIVOS
+            </span>
+          )}
           <button onClick={refreshAll} disabled={refreshing} className="btn-ghost" data-testid="refresh-all-btn" style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <RefreshCw size={12} className={refreshing ? "spin" : ""} /> {refreshing ? "VARRENDO…" : "REFRESH ALL"}
           </button>
@@ -179,7 +240,7 @@ export default function Dashboard() {
       </main>
 
       <footer style={{ borderTop: "1px solid #27272a", padding: "16px 32px", fontSize: 10, color: "#52525b", letterSpacing: "0.18em", textTransform: "uppercase", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-        <span>vault // health monitor running · check every 120s</span>
+        <span>vault // health monitor running · check every 30s</span>
         <span>encrypted at rest · fernet aes-128</span>
       </footer>
 

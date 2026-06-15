@@ -30,7 +30,9 @@ ADMIN_USERNAME = os.environ['ADMIN_USERNAME']
 ADMIN_PASSWORD = os.environ['ADMIN_PASSWORD']
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_HOURS = 24 * 7  # 7 days for a personal tool
-HEALTH_CHECK_INTERVAL = 120  # seconds
+HEALTH_CHECK_INTERVAL = 30  # seconds
+ALERT_1_AFTER_SEC = 60   # 1 minute offline
+ALERT_2_AFTER_SEC = 180  # 3 minutes offline
 
 fernet = Fernet(FERNET_KEY.encode())
 
@@ -138,6 +140,9 @@ class Project(ProjectBase):
     last_checked: Optional[str] = None
     response_time_ms: Optional[int] = None
     http_status: Optional[int] = None
+    offline_since: Optional[str] = None
+    alert_1m_at: Optional[str] = None
+    alert_3m_at: Optional[str] = None
     created_at: str
     updated_at: str
 
@@ -159,6 +164,9 @@ def doc_to_project(doc: dict) -> Project:
         last_checked=doc.get("last_checked"),
         response_time_ms=doc.get("response_time_ms"),
         http_status=doc.get("http_status"),
+        offline_since=doc.get("offline_since"),
+        alert_1m_at=doc.get("alert_1m_at"),
+        alert_3m_at=doc.get("alert_3m_at"),
         created_at=doc["created_at"],
         updated_at=doc["updated_at"],
     )
@@ -258,19 +266,46 @@ async def check_all(current_user: str = Depends(get_current_user)):
 
 # ---------- Health check engine ----------
 async def check_project_status(project_id: str):
-    doc = await db.projects.find_one({"id": project_id}, {"_id": 0, "id": 1, "site_url": 1})
+    doc = await db.projects.find_one({"id": project_id}, {"_id": 0})
     if not doc:
         return
-    status, response_time_ms, http_status = await ping_url(doc["site_url"])
-    await db.projects.update_one(
-        {"id": project_id},
-        {"$set": {
-            "status": status,
-            "last_checked": datetime.now(timezone.utc).isoformat(),
-            "response_time_ms": response_time_ms,
-            "http_status": http_status,
-        }},
-    )
+    prev_status = doc.get("status", "unknown")
+    new_status, response_time_ms, http_status = await ping_url(doc["site_url"])
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+
+    updates = {
+        "status": new_status,
+        "last_checked": now_iso,
+        "response_time_ms": response_time_ms,
+        "http_status": http_status,
+    }
+
+    # ---- Alert state machine ----
+    if new_status == "offline":
+        # Was online (or unknown) -> just went down: record offline_since
+        offline_since_str = doc.get("offline_since")
+        if prev_status != "offline" or not offline_since_str:
+            offline_since = now
+            updates["offline_since"] = now_iso
+            updates["alert_1m_at"] = None
+            updates["alert_3m_at"] = None
+        else:
+            offline_since = datetime.fromisoformat(offline_since_str)
+
+        elapsed_sec = (now - offline_since).total_seconds()
+        if elapsed_sec >= ALERT_1_AFTER_SEC and not doc.get("alert_1m_at"):
+            updates["alert_1m_at"] = now_iso
+        if elapsed_sec >= ALERT_2_AFTER_SEC and not doc.get("alert_3m_at"):
+            updates["alert_3m_at"] = now_iso
+    else:
+        # Online or unknown -> clear offline tracking and alerts
+        if doc.get("offline_since") or doc.get("alert_1m_at") or doc.get("alert_3m_at"):
+            updates["offline_since"] = None
+            updates["alert_1m_at"] = None
+            updates["alert_3m_at"] = None
+
+    await db.projects.update_one({"id": project_id}, {"$set": updates})
 
 
 async def ping_url(url: str) -> tuple[str, Optional[int], Optional[int]]:

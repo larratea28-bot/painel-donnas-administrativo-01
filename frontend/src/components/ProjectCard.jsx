@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { ExternalLink, KeyRound, Pencil, Trash2, RefreshCw, Copy, Eye, EyeOff, Tag, Globe2, ChevronDown } from "lucide-react";
+import { ExternalLink, KeyRound, Pencil, Trash2, RefreshCw, Copy, Eye, EyeOff, Tag, Globe2, ChevronDown, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 
@@ -273,6 +273,10 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
       <style>{`
         .spin { animation: spin 0.9s linear infinite; }
         @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes alert-pulse {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.4; }
+        }
         .proj-card.collapsed { padding: 14px 16px; gap: 10px; }
         .proj-card.expanded { padding: 18px; gap: 14px; }
         .card-body {
