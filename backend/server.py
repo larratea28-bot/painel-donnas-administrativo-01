@@ -28,6 +28,8 @@ JWT_SECRET = os.environ['JWT_SECRET']
 FERNET_KEY = os.environ['FERNET_KEY']
 ADMIN_USERNAME = os.environ['ADMIN_USERNAME']
 ADMIN_PASSWORD = os.environ['ADMIN_PASSWORD']
+ADMIN2_USERNAME = os.environ.get('ADMIN2_USERNAME')
+ADMIN2_PASSWORD = os.environ.get('ADMIN2_PASSWORD')
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_HOURS = 24 * 7  # 7 days for a personal tool
 HEALTH_CHECK_INTERVAL = 30  # seconds
@@ -90,7 +92,10 @@ async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] =
     try:
         payload = jwt.decode(credentials.credentials, JWT_SECRET, algorithms=[JWT_ALGORITHM])
         username = payload.get("sub")
-        if username != ADMIN_USERNAME:
+        if not username:
+            raise HTTPException(status_code=401, detail="Invalid user")
+        user = await db.users.find_one({"username": username})
+        if not user:
             raise HTTPException(status_code=401, detail="Invalid user")
         return username
     except jwt.ExpiredSignatureError:
@@ -203,24 +208,24 @@ async def login(body: LoginRequest):
     token = create_token(user["username"])
     return LoginResponse(token=token, username=user["username"])
 
-
 @api_router.get("/auth/me")
 async def me(current_user: str = Depends(get_current_user)):
     return {"username": current_user}
 
 
-# ---------- Telegram settings ----------
-SETTINGS_DOC_ID = "telegram"
+# ---------- Telegram settings (per-user) ----------
+def telegram_doc_id(user_id: str) -> str:
+    return f"telegram:{user_id}"
 
 
-async def get_telegram_settings_doc() -> dict:
-    doc = await db.settings.find_one({"_id": SETTINGS_DOC_ID})
+async def get_telegram_settings_doc(user_id: str) -> dict:
+    doc = await db.settings.find_one({"_id": telegram_doc_id(user_id)})
     return doc or {}
 
 
 @api_router.get("/settings/telegram", response_model=TelegramSettings)
 async def get_telegram_settings(current_user: str = Depends(get_current_user)):
-    doc = await get_telegram_settings_doc()
+    doc = await get_telegram_settings_doc(current_user)
     return TelegramSettings(
         enabled=doc.get("enabled", False),
         bot_token=None,  # never expose stored token
@@ -231,7 +236,7 @@ async def get_telegram_settings(current_user: str = Depends(get_current_user)):
 
 @api_router.put("/settings/telegram", response_model=TelegramSettings)
 async def update_telegram_settings(body: TelegramUpdate, current_user: str = Depends(get_current_user)):
-    existing = await get_telegram_settings_doc()
+    existing = await get_telegram_settings_doc(current_user)
     updates = {}
     if body.enabled is not None:
         updates["enabled"] = body.enabled
@@ -242,11 +247,11 @@ async def update_telegram_settings(body: TelegramUpdate, current_user: str = Dep
         updates["bot_token_enc"] = encrypt_str(token) if token else None
     updates["updated_at"] = datetime.now(timezone.utc).isoformat()
     if not existing:
-        updates["_id"] = SETTINGS_DOC_ID
+        updates["_id"] = telegram_doc_id(current_user)
         await db.settings.insert_one(updates)
     else:
-        await db.settings.update_one({"_id": SETTINGS_DOC_ID}, {"$set": updates})
-    doc = await get_telegram_settings_doc()
+        await db.settings.update_one({"_id": telegram_doc_id(current_user)}, {"$set": updates})
+    doc = await get_telegram_settings_doc(current_user)
     return TelegramSettings(
         enabled=doc.get("enabled", False),
         chat_id=doc.get("chat_id"),
@@ -256,18 +261,17 @@ async def update_telegram_settings(body: TelegramUpdate, current_user: str = Dep
 
 @api_router.post("/settings/telegram/test")
 async def test_telegram(body: TelegramTestRequest, current_user: str = Depends(get_current_user)):
-    # Use provided creds if given (so user can test before saving), else stored ones.
     token = body.bot_token
     chat_id = body.chat_id
     if not token or not chat_id:
-        doc = await get_telegram_settings_doc()
+        doc = await get_telegram_settings_doc(current_user)
         token = token or decrypt_str(doc.get("bot_token_enc"))
         chat_id = chat_id or doc.get("chat_id")
     if not token or not chat_id:
         raise HTTPException(status_code=400, detail="Bot token e chat_id são obrigatórios")
     ok, info = await send_telegram_message(
         token, chat_id,
-        "<b>✅ Administrativo Donnas</b>\nConexão de teste OK. Alertas chegarão por aqui."
+        f"<b>✅ Administrativo Donnas</b>\nConexão de teste OK para <b>{current_user}</b>."
     )
     if not ok:
         raise HTTPException(status_code=400, detail=f"Falha Telegram: {info}")
@@ -295,7 +299,10 @@ async def send_telegram_message(bot_token: str, chat_id: str, html_text: str) ->
 
 
 async def notify_telegram_alert(project: dict, level: int):
-    doc = await get_telegram_settings_doc()
+    user_id = project.get("user_id")
+    if not user_id:
+        return
+    doc = await get_telegram_settings_doc(user_id)
     if not doc.get("enabled"):
         return
     token = decrypt_str(doc.get("bot_token_enc"))
@@ -328,7 +335,10 @@ async def notify_telegram_alert(project: dict, level: int):
 
 
 async def notify_telegram_new_project(project: dict):
-    doc = await get_telegram_settings_doc()
+    user_id = project.get("user_id")
+    if not user_id:
+        return
+    doc = await get_telegram_settings_doc(user_id)
     if not doc.get("enabled"):
         return
     token = decrypt_str(doc.get("bot_token_enc"))
@@ -357,7 +367,7 @@ async def notify_telegram_new_project(project: dict):
 # ---------- Project routes ----------
 @api_router.get("/projects", response_model=List[Project])
 async def list_projects(current_user: str = Depends(get_current_user)):
-    docs = await db.projects.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    docs = await db.projects.find({"user_id": current_user}, {"_id": 0}).sort("created_at", -1).to_list(1000)
     return [doc_to_project(d) for d in docs]
 
 
@@ -366,6 +376,7 @@ async def create_project(body: ProjectCreate, current_user: str = Depends(get_cu
     now = datetime.now(timezone.utc).isoformat()
     doc = {
         "id": str(uuid.uuid4()),
+        "user_id": current_user,
         "name": body.name,
         "site_url": body.site_url,
         "admin_url": body.admin_url,
@@ -392,7 +403,7 @@ async def create_project(body: ProjectCreate, current_user: str = Depends(get_cu
 
 @api_router.put("/projects/{project_id}", response_model=Project)
 async def update_project(project_id: str, body: ProjectUpdate, current_user: str = Depends(get_current_user)):
-    existing = await db.projects.find_one({"id": project_id}, {"_id": 0})
+    existing = await db.projects.find_one({"id": project_id, "user_id": current_user}, {"_id": 0})
     if not existing:
         raise HTTPException(status_code=404, detail="Projeto não encontrado")
     updates = {}
@@ -405,14 +416,14 @@ async def update_project(project_id: str, body: ProjectUpdate, current_user: str
     if body.password is not None:
         updates["password_enc"] = encrypt_str(body.password)
     updates["updated_at"] = datetime.now(timezone.utc).isoformat()
-    await db.projects.update_one({"id": project_id}, {"$set": updates})
-    doc = await db.projects.find_one({"id": project_id}, {"_id": 0})
+    await db.projects.update_one({"id": project_id, "user_id": current_user}, {"$set": updates})
+    doc = await db.projects.find_one({"id": project_id, "user_id": current_user}, {"_id": 0})
     return doc_to_project(doc)
 
 
 @api_router.delete("/projects/{project_id}")
 async def delete_project(project_id: str, current_user: str = Depends(get_current_user)):
-    res = await db.projects.delete_one({"id": project_id})
+    res = await db.projects.delete_one({"id": project_id, "user_id": current_user})
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Projeto não encontrado")
     return {"ok": True}
@@ -420,16 +431,17 @@ async def delete_project(project_id: str, current_user: str = Depends(get_curren
 
 @api_router.post("/projects/{project_id}/check", response_model=Project)
 async def manual_check(project_id: str, current_user: str = Depends(get_current_user)):
-    await check_project_status(project_id)
-    doc = await db.projects.find_one({"id": project_id}, {"_id": 0})
-    if not doc:
+    existing = await db.projects.find_one({"id": project_id, "user_id": current_user})
+    if not existing:
         raise HTTPException(status_code=404, detail="Projeto não encontrado")
+    await check_project_status(project_id)
+    doc = await db.projects.find_one({"id": project_id, "user_id": current_user}, {"_id": 0})
     return doc_to_project(doc)
 
 
 @api_router.post("/projects/check-all")
 async def check_all(current_user: str = Depends(get_current_user)):
-    await run_health_check_cycle()
+    await run_health_check_cycle(user_id=current_user)
     return {"ok": True}
 
 
@@ -519,8 +531,9 @@ async def ping_url(url: str) -> tuple[str, Optional[int], Optional[int]]:
     return last_result
 
 
-async def run_health_check_cycle():
-    docs = await db.projects.find({}, {"_id": 0, "id": 1, "site_url": 1}).to_list(1000)
+async def run_health_check_cycle(user_id: Optional[str] = None):
+    query = {"user_id": user_id} if user_id else {}
+    docs = await db.projects.find(query, {"_id": 0, "id": 1, "site_url": 1}).to_list(1000)
     await asyncio.gather(*[check_project_status(d["id"]) for d in docs], return_exceptions=True)
 
 
@@ -533,27 +546,52 @@ async def health_check_loop():
         await asyncio.sleep(HEALTH_CHECK_INTERVAL)
 
 
-# ---------- Startup ----------
-@app.on_event("startup")
-async def startup():
-    # seed admin user idempotently
-    existing = await db.users.find_one({"username": ADMIN_USERNAME})
+async def _seed_user(username: str, password: str):
+    existing = await db.users.find_one({"username": username})
     if existing is None:
         await db.users.insert_one({
-            "username": ADMIN_USERNAME,
-            "password_hash": hash_password(ADMIN_PASSWORD),
+            "username": username,
+            "password_hash": hash_password(password),
             "created_at": datetime.now(timezone.utc).isoformat(),
         })
-        logger.info(f"admin user '{ADMIN_USERNAME}' seeded")
-    elif not verify_password(ADMIN_PASSWORD, existing["password_hash"]):
+        logger.info(f"user '{username}' seeded")
+    elif not verify_password(password, existing["password_hash"]):
         await db.users.update_one(
-            {"username": ADMIN_USERNAME},
-            {"$set": {"password_hash": hash_password(ADMIN_PASSWORD)}},
+            {"username": username},
+            {"$set": {"password_hash": hash_password(password)}},
         )
-        logger.info(f"admin user '{ADMIN_USERNAME}' password updated from .env")
+        logger.info(f"user '{username}' password updated from .env")
+
+
+@app.on_event("startup")
+async def startup():
+    # seed admin users idempotently
+    await _seed_user(ADMIN_USERNAME, ADMIN_PASSWORD)
+    if ADMIN2_USERNAME and ADMIN2_PASSWORD:
+        await _seed_user(ADMIN2_USERNAME, ADMIN2_PASSWORD)
 
     await db.users.create_index("username", unique=True)
     await db.projects.create_index("created_at")
+    await db.projects.create_index("user_id")
+
+    # Backfill: projects without user_id belong to the original admin
+    bf = await db.projects.update_many(
+        {"user_id": {"$exists": False}},
+        {"$set": {"user_id": ADMIN_USERNAME}},
+    )
+    if bf.modified_count:
+        logger.info(f"backfilled {bf.modified_count} projects to user '{ADMIN_USERNAME}'")
+
+    # Migrate legacy single Telegram doc (_id="telegram") to per-user (_id="telegram:donas")
+    legacy = await db.settings.find_one({"_id": "telegram"})
+    if legacy:
+        new_id = telegram_doc_id(ADMIN_USERNAME)
+        already = await db.settings.find_one({"_id": new_id})
+        if not already:
+            legacy["_id"] = new_id
+            await db.settings.insert_one(legacy)
+            logger.info(f"migrated legacy telegram settings to '{new_id}'")
+        await db.settings.delete_one({"_id": "telegram"})
 
     # spawn the periodic health check
     asyncio.create_task(health_check_loop())
