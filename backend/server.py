@@ -106,6 +106,24 @@ class LoginResponse(BaseModel):
     username: str
 
 
+class TelegramSettings(BaseModel):
+    enabled: bool = False
+    bot_token: Optional[str] = None
+    chat_id: Optional[str] = None
+    has_token: bool = False  # convenience for frontend
+
+
+class TelegramUpdate(BaseModel):
+    enabled: Optional[bool] = None
+    bot_token: Optional[str] = None
+    chat_id: Optional[str] = None
+
+
+class TelegramTestRequest(BaseModel):
+    bot_token: Optional[str] = None
+    chat_id: Optional[str] = None
+
+
 class ProjectBase(BaseModel):
     name: str
     site_url: str
@@ -185,6 +203,113 @@ async def login(body: LoginRequest):
 @api_router.get("/auth/me")
 async def me(current_user: str = Depends(get_current_user)):
     return {"username": current_user}
+
+
+# ---------- Telegram settings ----------
+SETTINGS_DOC_ID = "telegram"
+
+
+async def get_telegram_settings_doc() -> dict:
+    doc = await db.settings.find_one({"_id": SETTINGS_DOC_ID})
+    return doc or {}
+
+
+@api_router.get("/settings/telegram", response_model=TelegramSettings)
+async def get_telegram_settings(current_user: str = Depends(get_current_user)):
+    doc = await get_telegram_settings_doc()
+    return TelegramSettings(
+        enabled=doc.get("enabled", False),
+        bot_token=None,  # never expose stored token
+        chat_id=doc.get("chat_id"),
+        has_token=bool(doc.get("bot_token_enc")),
+    )
+
+
+@api_router.put("/settings/telegram", response_model=TelegramSettings)
+async def update_telegram_settings(body: TelegramUpdate, current_user: str = Depends(get_current_user)):
+    existing = await get_telegram_settings_doc()
+    updates = {}
+    if body.enabled is not None:
+        updates["enabled"] = body.enabled
+    if body.chat_id is not None:
+        updates["chat_id"] = body.chat_id.strip() or None
+    if body.bot_token is not None:
+        token = body.bot_token.strip()
+        updates["bot_token_enc"] = encrypt_str(token) if token else None
+    updates["updated_at"] = datetime.now(timezone.utc).isoformat()
+    if not existing:
+        updates["_id"] = SETTINGS_DOC_ID
+        await db.settings.insert_one(updates)
+    else:
+        await db.settings.update_one({"_id": SETTINGS_DOC_ID}, {"$set": updates})
+    doc = await get_telegram_settings_doc()
+    return TelegramSettings(
+        enabled=doc.get("enabled", False),
+        chat_id=doc.get("chat_id"),
+        has_token=bool(doc.get("bot_token_enc")),
+    )
+
+
+@api_router.post("/settings/telegram/test")
+async def test_telegram(body: TelegramTestRequest, current_user: str = Depends(get_current_user)):
+    # Use provided creds if given (so user can test before saving), else stored ones.
+    token = body.bot_token
+    chat_id = body.chat_id
+    if not token or not chat_id:
+        doc = await get_telegram_settings_doc()
+        token = token or decrypt_str(doc.get("bot_token_enc"))
+        chat_id = chat_id or doc.get("chat_id")
+    if not token or not chat_id:
+        raise HTTPException(status_code=400, detail="Bot token e chat_id são obrigatórios")
+    ok, info = await send_telegram_message(
+        token, chat_id,
+        "<b>✅ Administrativo Donnas</b>\nConexão de teste OK. Alertas chegarão por aqui."
+    )
+    if not ok:
+        raise HTTPException(status_code=400, detail=f"Falha Telegram: {info}")
+    return {"ok": True, "info": info}
+
+
+async def send_telegram_message(bot_token: str, chat_id: str, html_text: str) -> tuple[bool, str]:
+    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    payload = {
+        "chat_id": chat_id,
+        "text": html_text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    timeout = aiohttp.ClientTimeout(total=10)
+    try:
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.post(url, json=payload) as resp:
+                data = await resp.json()
+                if data.get("ok"):
+                    return True, "delivered"
+                return False, str(data.get("description") or data)
+    except Exception as e:
+        return False, str(e)
+
+
+async def notify_telegram_alert(project: dict, level: int):
+    doc = await get_telegram_settings_doc()
+    if not doc.get("enabled"):
+        return
+    token = decrypt_str(doc.get("bot_token_enc"))
+    chat_id = doc.get("chat_id")
+    if not token or not chat_id:
+        return
+    name = project.get("name", "?")
+    url = project.get("site_url", "")
+    minutes = 3 if level >= 2 else 1
+    emoji = "🚨" if level >= 2 else "⚠️"
+    msg = (
+        f"{emoji} <b>{name}</b>\n"
+        f"Site fora do ar há <b>{minutes} min</b>.\n"
+        f"🔗 {url}"
+    )
+    ok, info = await send_telegram_message(token, chat_id, msg)
+    if not ok:
+        logger.warning(f"telegram alert failed for {name}: {info}")
 
 
 # ---------- Project routes ----------
@@ -282,6 +407,7 @@ async def check_project_status(project_id: str):
     }
 
     # ---- Alert state machine ----
+    fire_levels = []  # list of (level, ts) to dispatch after update
     if new_status == "offline":
         # Was online (or unknown) -> just went down: record offline_since
         offline_since_str = doc.get("offline_since")
@@ -296,8 +422,10 @@ async def check_project_status(project_id: str):
         elapsed_sec = (now - offline_since).total_seconds()
         if elapsed_sec >= ALERT_1_AFTER_SEC and not doc.get("alert_1m_at"):
             updates["alert_1m_at"] = now_iso
+            fire_levels.append(1)
         if elapsed_sec >= ALERT_2_AFTER_SEC and not doc.get("alert_3m_at"):
             updates["alert_3m_at"] = now_iso
+            fire_levels.append(2)
     else:
         # Online or unknown -> clear offline tracking and alerts
         if doc.get("offline_since") or doc.get("alert_1m_at") or doc.get("alert_3m_at"):
@@ -306,6 +434,10 @@ async def check_project_status(project_id: str):
             updates["alert_3m_at"] = None
 
     await db.projects.update_one({"id": project_id}, {"$set": updates})
+
+    # Dispatch Telegram notifications (best-effort, won't block)
+    for lvl in fire_levels:
+        asyncio.create_task(notify_telegram_alert(doc, lvl))
 
 
 async def ping_url(url: str) -> tuple[str, Optional[int], Optional[int]]:

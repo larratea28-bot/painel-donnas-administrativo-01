@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, RefreshCw, Search, LogOut, Activity, Power, Bell, BellOff } from "lucide-react";
+import { Plus, RefreshCw, Search, LogOut, Activity, Power, Bell, BellOff, Sun, Moon, Settings } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
 import { toast } from "sonner";
 import ProjectCard from "@/components/ProjectCard";
 import ProjectModal from "@/components/ProjectModal";
+import SettingsModal from "@/components/SettingsModal";
 import { ensureNotificationPermission, playAlertBeep, showNotification } from "@/lib/alerts";
 
 const SEEN_ALERTS_KEY = "donnas_seen_alerts_v1";
@@ -19,11 +21,13 @@ function saveSeen(set) {
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
+  const { theme, toggle: toggleTheme } = useTheme();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [notifPerm, setNotifPerm] = useState(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
@@ -132,18 +136,24 @@ export default function Dashboard() {
   return (
     <div style={{ position: "relative", zIndex: 1, minHeight: "100vh" }}>
       {/* ---------- HEADER ---------- */}
-      <header style={{ borderBottom: "1px solid #27272a", padding: "20px 32px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
+      <header style={{ borderBottom: "1px solid var(--border)", padding: "20px 32px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <img src="/donnas-logo.png" alt="Donnas" style={{ height: 42, objectFit: "contain", filter: "drop-shadow(0 0 12px rgba(16,185,129,0.35))" }} />
           <div>
             <div className="brutalist-h" style={{ fontSize: 16, letterSpacing: "0.06em" }}>ADMINISTRATIVO DONNAS</div>
-            <div style={{ fontSize: 10, color: "#52525b", letterSpacing: "0.2em", textTransform: "uppercase" }}>
+            <div style={{ fontSize: 10, color: "var(--text-3)", letterSpacing: "0.2em", textTransform: "uppercase" }}>
               user: {user?.username || "—"} · session active
             </div>
           </div>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button onClick={toggleTheme} className="btn-ghost" data-testid="theme-toggle-btn" title={theme === "dark" ? "Modo claro" : "Modo escuro"} style={{ padding: "8px 10px" }}>
+            {theme === "dark" ? <Sun size={12} /> : <Moon size={12} />}
+          </button>
+          <button onClick={() => setSettingsOpen(true)} className="btn-ghost" data-testid="settings-btn" title="Configurações" style={{ padding: "8px 10px" }}>
+            <Settings size={12} />
+          </button>
           {notifPerm !== "granted" ? (
             <button onClick={enableNotifications} className="btn-ghost" data-testid="enable-alerts-btn" style={{ display: "flex", alignItems: "center", gap: 6, color: "#f59e0b", borderColor: "#3f2c0a" }} title="Ativar notificações de queda">
               <BellOff size={12} /> ATIVAR ALERTAS
@@ -166,28 +176,28 @@ export default function Dashboard() {
       </header>
 
       {/* ---------- STATS BAR ---------- */}
-      <section style={{ padding: "20px 32px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, borderBottom: "1px solid #27272a" }}>
-        <Stat label="TOTAL" value={projects.length} icon={<Activity size={14} />} color="#fff" testId="stat-total" />
+      <section style={{ padding: "20px 32px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, borderBottom: "1px solid var(--border)" }}>
+        <Stat label="TOTAL" value={projects.length} icon={<Activity size={14} />} color="var(--text)" testId="stat-total" />
         <Stat label="ONLINE" value={onlineCount} icon={<Activity size={14} />} color="#10b981" testId="stat-online" />
         <Stat label="OFFLINE" value={offlineCount} icon={<Power size={14} />} color="#ef4444" testId="stat-offline" />
-        <Stat label="AGUARDANDO" value={unknownCount} icon={<RefreshCw size={14} />} color="#52525b" testId="stat-unknown" />
+        <Stat label="AGUARDANDO" value={unknownCount} icon={<RefreshCw size={14} />} color="var(--text-3)" testId="stat-unknown" />
       </section>
 
       {/* ---------- TOOLBAR ---------- */}
       <section style={{ padding: "20px 32px 14px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div style={{ position: "relative", flex: 1, minWidth: 220, maxWidth: 480 }}>
-          <Search size={14} style={{ position: "absolute", top: 12, left: 12, color: "#52525b" }} />
+          <Search size={14} style={{ position: "absolute", top: 12, left: 12, color: "var(--text-3)" }} />
           <input
             data-testid="search-input"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="buscar projeto, url, categoria..."
             style={{
-              background: "#0a0a0a", border: "1px solid #27272a", color: "#fff",
+              background: "var(--bg-2)", border: "1px solid var(--border)", color: "var(--text)",
               fontFamily: "JetBrains Mono", fontSize: 12, padding: "10px 12px 10px 36px", width: "100%", outline: "none"
             }}
             onFocus={(e) => { e.target.style.borderColor = "#10b981"; }}
-            onBlur={(e) => { e.target.style.borderColor = "#27272a"; }}
+            onBlur={(e) => { e.target.style.borderColor = "var(--border)"; }}
           />
         </div>
         <div style={{ display: "flex", gap: 4 }}>
@@ -212,7 +222,7 @@ export default function Dashboard() {
       {/* ---------- GRID ---------- */}
       <main style={{ padding: "12px 32px 48px" }}>
         {loading ? (
-          <div style={{ color: "#52525b", padding: 40, textAlign: "center", fontFamily: "JetBrains Mono" }}>
+          <div style={{ color: "var(--text-3)", padding: 40, textAlign: "center", fontFamily: "JetBrains Mono" }}>
             <span>{`> carregando inventário`}</span><span className="caret" />
           </div>
         ) : filtered.length === 0 ? (
@@ -239,7 +249,7 @@ export default function Dashboard() {
         )}
       </main>
 
-      <footer style={{ borderTop: "1px solid #27272a", padding: "16px 32px", fontSize: 10, color: "#52525b", letterSpacing: "0.18em", textTransform: "uppercase", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+      <footer style={{ borderTop: "1px solid var(--border)", padding: "16px 32px", fontSize: 10, color: "var(--text-3)", letterSpacing: "0.18em", textTransform: "uppercase", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <span>vault // health monitor running · check every 30s</span>
         <span>encrypted at rest · fernet aes-128</span>
       </footer>
@@ -250,6 +260,10 @@ export default function Dashboard() {
         onClose={() => setModalOpen(false)}
         onSave={onSave}
       />
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+      />
     </div>
   );
 }
@@ -257,11 +271,11 @@ export default function Dashboard() {
 function Stat({ label, value, icon, color, testId }) {
   return (
     <div data-testid={testId} style={{
-      background: "#0a0a0a", border: "1px solid #27272a", padding: "14px 16px",
+      background: "var(--bg-2)", border: "1px solid var(--border)", padding: "14px 16px",
       display: "flex", alignItems: "center", justifyContent: "space-between",
     }}>
       <div>
-        <div style={{ fontSize: 10, letterSpacing: "0.22em", color: "#52525b", textTransform: "uppercase" }}>{label}</div>
+        <div style={{ fontSize: 10, letterSpacing: "0.22em", color: "var(--text-3)", textTransform: "uppercase" }}>{label}</div>
         <div className="brutalist-h" style={{ fontSize: 26, color, marginTop: 2 }}>{String(value).padStart(2, "0")}</div>
       </div>
       <div style={{ color, opacity: 0.7 }}>{icon}</div>
@@ -271,8 +285,8 @@ function Stat({ label, value, icon, color, testId }) {
 
 function EmptyState({ onAdd, hasProjects }) {
   return (
-    <div style={{ border: "1px dashed #27272a", padding: 64, textAlign: "center", display: "flex", flexDirection: "column", gap: 14, alignItems: "center" }}>
-      <div style={{ fontSize: 12, color: "#52525b", letterSpacing: "0.2em", textTransform: "uppercase" }}>
+    <div style={{ border: "1px dashed var(--border)", padding: 64, textAlign: "center", display: "flex", flexDirection: "column", gap: 14, alignItems: "center" }}>
+      <div style={{ fontSize: 12, color: "var(--text-3)", letterSpacing: "0.2em", textTransform: "uppercase" }}>
         {hasProjects ? "> nenhum projeto corresponde aos filtros" : "> o vault está vazio. comece registrando seu primeiro projeto."}
       </div>
       {!hasProjects && (

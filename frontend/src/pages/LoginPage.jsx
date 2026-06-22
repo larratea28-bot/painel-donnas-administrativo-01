@@ -50,12 +50,12 @@ export default function LoginPage() {
       <div className="terminal-box fade-up" data-testid="login-terminal">
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: 22, gap: 8 }}>
           <img src="/donnas-logo.png" alt="Donnas" style={{ height: 64, objectFit: "contain", filter: "drop-shadow(0 0 18px rgba(16,185,129,0.35))" }} />
-          <span className="brutalist-h" style={{ fontSize: 11, letterSpacing: "0.32em", color: "#52525b" }}>
+          <span className="brutalist-h" style={{ fontSize: 11, letterSpacing: "0.32em", color: "var(--text-3)" }}>
             ADMINISTRATIVO
           </span>
         </div>
 
-        <div style={{ marginBottom: 22, minHeight: 70, fontSize: 12, color: "#a1a1aa", lineHeight: 1.7 }}>
+        <div style={{ marginBottom: 22, minHeight: 70, fontSize: 12, color: "var(--text-2)", lineHeight: 1.7 }}>
           {PROMPTS.slice(0, step).map((t, i) => (
             <div key={i} className="fade-up">{t}</div>
           ))}
@@ -99,7 +99,7 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div style={{ marginTop: 28, fontSize: 10, color: "#52525b", letterSpacing: "0.18em", textTransform: "uppercase" }}>
+        <div style={{ marginTop: 28, fontSize: 10, color: "var(--text-3)", letterSpacing: "0.18em", textTransform: "uppercase" }}>
           single-user · encrypted at rest · zero-trust
         </div>
       </div>

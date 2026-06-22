@@ -44,7 +44,7 @@ export default function ProjectModal({ open, initial, onClose, onSave }) {
         <h2 className="brutalist-h" style={{ fontSize: 20, margin: 0, marginBottom: 4 }}>
           {initial ? "EDIT PROJECT" : "NEW PROJECT"}
         </h2>
-        <p style={{ color: "#a1a1aa", fontSize: 11, marginBottom: 22, letterSpacing: "0.1em" }}>
+        <p style={{ color: "var(--text-2)", fontSize: 11, marginBottom: 22, letterSpacing: "0.1em" }}>
           {initial ? "> mutate registry entry" : "> register a new asset in the vault"}
         </p>
 
@@ -76,7 +76,7 @@ export default function ProjectModal({ open, initial, onClose, onSave }) {
           <div className="field">
             <label>Cor de destaque</label>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <input data-testid="project-color-input" type="color" value={form.color || "#10b981"} onChange={(e) => set("color", e.target.value)} style={{ width: 50, height: 38, padding: 0, border: "1px solid #27272a", background: "transparent" }} />
+              <input data-testid="project-color-input" type="color" value={form.color || "#10b981"} onChange={(e) => set("color", e.target.value)} style={{ width: 50, height: 38, padding: 0, border: "1px solid var(--border)", background: "transparent" }} />
               <input value={form.color || "#10b981"} onChange={(e) => set("color", e.target.value)} style={{ flex: 1 }} />
             </div>
           </div>

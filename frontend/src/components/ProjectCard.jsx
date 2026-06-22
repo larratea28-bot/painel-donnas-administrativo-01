@@ -133,10 +133,10 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
           {!project.icon_url && initials}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="brutalist-h" style={{ fontSize: 14, lineHeight: 1.15, color: "#fff", wordBreak: "break-word" }}>
+          <div className="brutalist-h" style={{ fontSize: 14, lineHeight: 1.15, color: "var(--text)", wordBreak: "break-word" }}>
             {project.name}
           </div>
-          <div style={{ fontSize: 10, color: "#52525b", marginTop: 3, display: "flex", alignItems: "center", gap: 6 }}>
+          <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 3, display: "flex", alignItems: "center", gap: 6 }}>
             <Globe2 size={10} />
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{project.site_url}</span>
           </div>
@@ -144,7 +144,7 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
         <ChevronDown
           size={16}
           style={{
-            color: "#52525b",
+            color: "var(--text-3)",
             transition: "transform 0.2s ease",
             transform: expanded ? "rotate(180deg)" : "rotate(0deg)",
             flexShrink: 0,
@@ -158,7 +158,7 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
           <span className="dot" />
           <span>{statusLabel(project.status)}</span>
         </div>
-        <div style={{ fontSize: 9, color: "#52525b", letterSpacing: "0.08em", textAlign: "right" }}>
+        <div style={{ fontSize: 9, color: "var(--text-3)", letterSpacing: "0.08em", textAlign: "right" }}>
           {project.response_time_ms != null && project.status === "online" ? `${project.response_time_ms}ms · ` : ""}
           {timeAgo(project.last_checked)}
         </div>
@@ -168,19 +168,19 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
       {expanded && (
       <div className="card-body fade-up">
         {project.category && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "#a1a1aa", textTransform: "uppercase", letterSpacing: "0.18em" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--text-2)", textTransform: "uppercase", letterSpacing: "0.18em" }}>
             <Tag size={10} />
             {project.category}
           </div>
         )}
 
         {(project.username || project.password) && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "10px 12px", background: "#0a0a0a", border: "1px dashed #27272a", fontSize: 11 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "10px 12px", background: "var(--bg-2)", border: "1px dashed var(--border)", fontSize: 11 }}>
             {project.username && (
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <span style={{ color: "#52525b" }}>user</span>
+                <span style={{ color: "var(--text-3)" }}>user</span>
                 <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <code style={{ color: "#fff" }}>{project.username}</code>
+                  <code style={{ color: "var(--text)" }}>{project.username}</code>
                   <button onClick={() => copy(project.username, "usuário")} className="btn-ghost" style={{ padding: "2px 6px", fontSize: 10 }} data-testid={`copy-user-${project.id}`}>
                     <Copy size={10} />
                   </button>
@@ -189,9 +189,9 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
             )}
             {project.password && (
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <span style={{ color: "#52525b" }}>pass</span>
+                <span style={{ color: "var(--text-3)" }}>pass</span>
                 <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <code style={{ color: "#fff", fontFamily: "JetBrains Mono", letterSpacing: revealed ? "0.02em" : "0.2em" }}>
+                  <code style={{ color: "var(--text)", fontFamily: "JetBrains Mono", letterSpacing: revealed ? "0.02em" : "0.2em" }}>
                     {revealed ? project.password : "••••••••"}
                   </code>
                   <button onClick={() => setRevealed(!revealed)} className="btn-ghost" style={{ padding: "2px 6px", fontSize: 10 }} data-testid={`reveal-pass-${project.id}`}>
@@ -207,7 +207,7 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
         )}
 
         {project.notes && (
-          <div style={{ fontSize: 11, color: "#a1a1aa", borderLeft: `2px solid ${accent}`, paddingLeft: 10, whiteSpace: "pre-wrap" }}>
+          <div style={{ fontSize: 11, color: "var(--text-2)", borderLeft: `2px solid ${accent}`, paddingLeft: 10, whiteSpace: "pre-wrap" }}>
             {project.notes}
           </div>
         )}
@@ -221,19 +221,19 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
           >
             <KeyRound size={12} /> ADMIN
           </button>
-          <div style={{ display: "flex", gap: 0, border: "1px solid #27272a" }}>
+          <div style={{ display: "flex", gap: 0, border: "1px solid var(--border)" }}>
             <button
               onClick={openSite}
               data-testid={`open-site-${project.id}`}
               style={{
                 flex: 1,
                 display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-                background: "transparent", color: "#fff", border: "none", borderRight: "1px solid #27272a",
+                background: "transparent", color: "var(--text)", border: "none", borderRight: "1px solid var(--border)",
                 fontFamily: "Space Mono", fontWeight: 700, textTransform: "uppercase", fontSize: 11,
                 letterSpacing: "0.05em", padding: "8px 14px", cursor: "pointer",
                 transition: "background 0.15s ease",
               }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = "#161616"; }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "var(--surface-2)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
             >
               <ExternalLink size={12} /> SITE
@@ -244,11 +244,11 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
               title="Copiar URL do site"
               style={{
                 display: "flex", alignItems: "center", justifyContent: "center",
-                background: "transparent", color: "#a1a1aa", border: "none",
+                background: "transparent", color: "var(--text-2)", border: "none",
                 padding: "8px 12px", cursor: "pointer",
                 transition: "background 0.15s ease, color 0.15s ease",
               }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = "#161616"; e.currentTarget.style.color = "#10b981"; }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "var(--surface-2)"; e.currentTarget.style.color = "#10b981"; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#a1a1aa"; }}
             >
               <Copy size={12} />
