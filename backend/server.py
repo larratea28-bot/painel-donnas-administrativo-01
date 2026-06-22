@@ -31,8 +31,8 @@ ADMIN_PASSWORD = os.environ['ADMIN_PASSWORD']
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_HOURS = 24 * 7  # 7 days for a personal tool
 HEALTH_CHECK_INTERVAL = 30  # seconds
-ALERT_1_AFTER_SEC = 60   # 1 minute offline
-ALERT_2_AFTER_SEC = 180  # 3 minutes offline
+ALERT_1_AFTER_SEC = 0    # imediato — assim que detectar offline
+ALERT_2_AFTER_SEC = 180  # 3 minutes offline (confirmação)
 
 fernet = Fernet(FERNET_KEY.encode())
 
@@ -300,16 +300,54 @@ async def notify_telegram_alert(project: dict, level: int):
         return
     name = project.get("name", "?")
     url = project.get("site_url", "")
-    minutes = 3 if level >= 2 else 1
-    emoji = "🚨" if level >= 2 else "⚠️"
-    msg = (
-        f"{emoji} <b>{name}</b>\n"
-        f"Site fora do ar há <b>{minutes} min</b>.\n"
-        f"🔗 {url}"
-    )
+    admin_url = project.get("admin_url")
+    if level >= 2:
+        emoji = "🚨"
+        title = "AINDA OFFLINE"
+        detail = "Site permanece fora do ar há <b>3 minutos</b>."
+    else:
+        emoji = "⚠️"
+        title = "SITE FORA DO AR"
+        detail = "Site offline detectado agora."
+    parts = [
+        f"{emoji} <b>{title}</b>",
+        f"📌 <b>{name}</b>",
+        detail,
+        f"🔗 {url}",
+    ]
+    if admin_url:
+        parts.append(f"🔐 {admin_url}")
+    msg = "\n".join(parts)
     ok, info = await send_telegram_message(token, chat_id, msg)
     if not ok:
         logger.warning(f"telegram alert failed for {name}: {info}")
+
+
+async def notify_telegram_new_project(project: dict):
+    doc = await get_telegram_settings_doc()
+    if not doc.get("enabled"):
+        return
+    token = decrypt_str(doc.get("bot_token_enc"))
+    chat_id = doc.get("chat_id")
+    if not token or not chat_id:
+        return
+    parts = [
+        "🆕 <b>NOVO SITE ADICIONADO</b>",
+        f"📌 <b>{project.get('name', '?')}</b>",
+    ]
+    if project.get("site_url"):
+        parts.append(f"🔗 {project['site_url']}")
+    if project.get("admin_url"):
+        parts.append(f"🔐 {project['admin_url']}")
+    if project.get("category"):
+        parts.append(f"🏷️ {project['category']}")
+    if project.get("notes"):
+        notes = project["notes"][:200]
+        parts.append(f"📝 {notes}")
+    msg = "\n".join(parts)
+    ok, info = await send_telegram_message(token, chat_id, msg)
+    if not ok:
+        logger.warning(f"telegram new-project failed for {project.get('name')}: {info}")
 
 
 # ---------- Project routes ----------
@@ -343,6 +381,8 @@ async def create_project(body: ProjectCreate, current_user: str = Depends(get_cu
     await db.projects.insert_one(doc)
     # kick off an immediate check (non-blocking)
     asyncio.create_task(check_project_status(doc["id"]))
+    # notify Telegram about new project (non-blocking)
+    asyncio.create_task(notify_telegram_new_project(doc))
     return doc_to_project(doc)
 
 

@@ -52,7 +52,7 @@ export default function Dashboard() {
     const seen = seenAlertsRef.current;
     let changed = false;
     incoming.forEach((p) => {
-      [["alert_1m_at", 1, 1], ["alert_3m_at", 3, 2]].forEach(([field, mins, severity]) => {
+      [["alert_1m_at", "fora do ar", 1], ["alert_3m_at", "ainda offline há 3 min", 2]].forEach(([field, label, severity]) => {
         const ts = p[field];
         if (!ts) return;
         const key = `${p.id}:${field}:${ts}`;
@@ -61,8 +61,8 @@ export default function Dashboard() {
         changed = true;
         // Fire alert
         playAlertBeep(severity);
-        const title = severity >= 2 ? `🚨 ${p.name} fora do ar há 3 min` : `⚠️ ${p.name} caiu`;
-        const body = `${p.site_url} sem resposta há ${mins} min`;
+        const title = severity >= 2 ? `🚨 ${p.name} ainda offline` : `⚠️ ${p.name} caiu`;
+        const body = `${p.site_url} — ${label}`;
         showNotification(title, body, { tag: `${p.id}-${field}` });
         toast.error(title, { description: body, duration: 8000 });
       });
