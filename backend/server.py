@@ -31,8 +31,12 @@ ADMIN_PASSWORD = os.environ['ADMIN_PASSWORD']
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_HOURS = 24 * 7  # 7 days for a personal tool
 HEALTH_CHECK_INTERVAL = 30  # seconds
-ALERT_1_AFTER_SEC = 0    # imediato — assim que detectar offline
+ALERT_1_AFTER_SEC = 0    # imediato — assim que detectar offline (após retry confirmar)
 ALERT_2_AFTER_SEC = 180  # 3 minutes offline (confirmação)
+PING_RETRY_ATTEMPTS = 2  # nº de tentativas antes de marcar offline
+PING_RETRY_DELAY = 10    # segundos entre tentativas
+PING_TIMEOUT = 10        # timeout por tentativa
+PING_USER_AGENT = "DonnasMonitor/1.0 (+https://boa-tarde-42.emergent.host)"
 
 fernet = Fernet(FERNET_KEY.encode())
 
@@ -480,22 +484,39 @@ async def check_project_status(project_id: str):
         asyncio.create_task(notify_telegram_alert(doc, lvl))
 
 
-async def ping_url(url: str) -> tuple[str, Optional[int], Optional[int]]:
-    if not url:
-        return "unknown", None, None
-    if not url.startswith(("http://", "https://")):
-        url = "https://" + url
-    timeout = aiohttp.ClientTimeout(total=10)
+async def _ping_once(url: str) -> tuple[str, Optional[int], Optional[int]]:
+    """Single GET attempt. Returns (status_label, elapsed_ms, http_status)."""
+    timeout = aiohttp.ClientTimeout(total=PING_TIMEOUT)
+    headers = {"User-Agent": PING_USER_AGENT}
     start = datetime.now(timezone.utc)
     try:
-        async with aiohttp.ClientSession(timeout=timeout, trust_env=False) as session:
+        async with aiohttp.ClientSession(timeout=timeout, trust_env=False, headers=headers) as session:
             async with session.get(url, allow_redirects=True, ssl=False) as resp:
                 elapsed = int((datetime.now(timezone.utc) - start).total_seconds() * 1000)
                 status_label = "online" if 200 <= resp.status < 500 else "offline"
                 return status_label, elapsed, resp.status
     except Exception as e:
-        logger.info(f"health check failed for {url}: {e}")
+        logger.info(f"ping attempt failed for {url}: {e}")
         return "offline", None, None
+
+
+async def ping_url(url: str) -> tuple[str, Optional[int], Optional[int]]:
+    """Ping with retry: only marks offline after PING_RETRY_ATTEMPTS consecutive failures."""
+    if not url:
+        return "unknown", None, None
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+
+    last_result = ("offline", None, None)
+    for attempt in range(1, PING_RETRY_ATTEMPTS + 1):
+        result = await _ping_once(url)
+        last_result = result
+        if result[0] == "online":
+            return result  # success, no need to retry
+        if attempt < PING_RETRY_ATTEMPTS:
+            logger.info(f"retry {attempt}/{PING_RETRY_ATTEMPTS} for {url} in {PING_RETRY_DELAY}s")
+            await asyncio.sleep(PING_RETRY_DELAY)
+    return last_result
 
 
 async def run_health_check_cycle():
