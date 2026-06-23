@@ -159,12 +159,12 @@ export default function ProjectCard({ project, onChanged, onEdit, onDelete }) {
           <span>{statusLabel(project.status)}</span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {project.alert_3m_at && (
+          {project.status === "offline" && project.alert_3m_at && (
             <span data-testid={`alert-3m-${project.id}`} title="Offline há mais de 3 min" style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "#ef4444", fontSize: 9, letterSpacing: "0.1em", fontFamily: "Space Mono", fontWeight: 700, animation: "alert-pulse 1.2s ease-in-out infinite" }}>
               <AlertTriangle size={11} /> 3M
             </span>
           )}
-          {project.alert_1m_at && !project.alert_3m_at && (
+          {project.status === "offline" && project.alert_1m_at && !project.alert_3m_at && (
             <span data-testid={`alert-1m-${project.id}`} title="Offline detectado" style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "#f59e0b", fontSize: 9, letterSpacing: "0.1em", fontFamily: "Space Mono", fontWeight: 700 }}>
               <AlertTriangle size={11} /> OFF
             </span>

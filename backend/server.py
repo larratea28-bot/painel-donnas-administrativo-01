@@ -35,6 +35,7 @@ JWT_EXPIRY_HOURS = 24 * 7  # 7 days for a personal tool
 HEALTH_CHECK_INTERVAL = 30  # seconds
 ALERT_1_AFTER_SEC = 0    # imediato — assim que detectar offline (após retry confirmar)
 ALERT_2_AFTER_SEC = 180  # 3 minutes offline (confirmação)
+ALERT_COOLDOWN_HOURS = 2 # nunca reenvia o mesmo alerta para o mesmo projeto dentro deste período
 PING_RETRY_ATTEMPTS = 2  # nº de tentativas antes de marcar offline
 PING_RETRY_DELAY = 10    # segundos entre tentativas
 PING_TIMEOUT = 10        # timeout por tentativa
@@ -450,10 +451,16 @@ async def check_project_status(project_id: str):
     doc = await db.projects.find_one({"id": project_id}, {"_id": 0})
     if not doc:
         return
-    prev_status = doc.get("status", "unknown")
     new_status, response_time_ms, http_status = await ping_url(doc["site_url"])
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
+
+    # Re-fetch latest doc state after the (potentially long) ping with retry,
+    # to avoid races with other concurrent checks updating alert timestamps.
+    fresh = await db.projects.find_one({"id": project_id}, {"_id": 0})
+    if not fresh:
+        return
+    doc = fresh
 
     updates = {
         "status": new_status,
@@ -462,36 +469,38 @@ async def check_project_status(project_id: str):
         "http_status": http_status,
     }
 
-    # ---- Alert state machine ----
-    fire_levels = []  # list of (level, ts) to dispatch after update
+    # ---- Alert state machine (with cooldown to prevent spam on flapping sites) ----
+    fire_levels = []
+    cooldown = timedelta(hours=ALERT_COOLDOWN_HOURS)
+
     if new_status == "offline":
-        # Was online (or unknown) -> just went down: record offline_since
         offline_since_str = doc.get("offline_since")
-        if prev_status != "offline" or not offline_since_str:
+        if not offline_since_str:
             offline_since = now
             updates["offline_since"] = now_iso
-            updates["alert_1m_at"] = None
-            updates["alert_3m_at"] = None
         else:
             offline_since = datetime.fromisoformat(offline_since_str)
 
         elapsed_sec = (now - offline_since).total_seconds()
-        if elapsed_sec >= ALERT_1_AFTER_SEC and not doc.get("alert_1m_at"):
+
+        last_a1 = doc.get("alert_1m_at")
+        can_fire_1 = (not last_a1) or (now - datetime.fromisoformat(last_a1)) >= cooldown
+        if elapsed_sec >= ALERT_1_AFTER_SEC and can_fire_1:
             updates["alert_1m_at"] = now_iso
             fire_levels.append(1)
-        if elapsed_sec >= ALERT_2_AFTER_SEC and not doc.get("alert_3m_at"):
+
+        last_a3 = doc.get("alert_3m_at")
+        can_fire_3 = (not last_a3) or (now - datetime.fromisoformat(last_a3)) >= cooldown
+        if elapsed_sec >= ALERT_2_AFTER_SEC and can_fire_3:
             updates["alert_3m_at"] = now_iso
             fire_levels.append(2)
     else:
-        # Online or unknown -> clear offline tracking and alerts
-        if doc.get("offline_since") or doc.get("alert_1m_at") or doc.get("alert_3m_at"):
+        # Online — clear offline_since but KEEP alert_*_at as last-fired timestamps for cooldown.
+        if doc.get("offline_since"):
             updates["offline_since"] = None
-            updates["alert_1m_at"] = None
-            updates["alert_3m_at"] = None
 
     await db.projects.update_one({"id": project_id}, {"$set": updates})
 
-    # Dispatch Telegram notifications (best-effort, won't block)
     for lvl in fire_levels:
         asyncio.create_task(notify_telegram_alert(doc, lvl))
 
