@@ -13,10 +13,21 @@ function formatBR(iso) {
   return `${d}/${m}/${y}`;
 }
 function isoFromBR(br) {
-  // accepts dd/mm/yyyy
-  const m = br.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!m) return br;
-  return `${m[3]}-${m[2]}-${m[1]}`;
+  if (!br) return "";
+  // accept dd/mm/yyyy or dd-mm-yyyy or ddmmyyyy
+  const digits = br.replace(/\D/g, "");
+  if (digits.length !== 8) return "";
+  const d = digits.slice(0, 2);
+  const m = digits.slice(2, 4);
+  const y = digits.slice(4, 8);
+  return `${y}-${m}-${d}`;
+}
+function maskBRDate(input) {
+  // Accepts any string, returns dd/mm/yyyy formatted (up to current input length)
+  const digits = (input || "").replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
 }
 
 function statusFor(days, expired) {
@@ -282,7 +293,18 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
   useEffect(() => {
     if (!open) return;
     setErr("");
-    setForm(initial ? { ...empty, ...initial, start_date: initial.start_date || "", valor: initial.valor != null ? String(initial.valor) : "" } : empty);
+    if (initial) {
+      setForm({
+        ...empty,
+        ...initial,
+        // converte ISO (yyyy-mm-dd) -> BR (dd/mm/yyyy) só pra exibição no input
+        start_date: initial.start_date ? formatBR(initial.start_date) : "",
+        deadline: initial.deadline ? formatBR(initial.deadline) : "",
+        valor: initial.valor != null ? String(initial.valor) : "",
+      });
+    } else {
+      setForm(empty);
+    }
   }, [open, initial]);
 
   if (!open) return null;
@@ -295,10 +317,19 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
       setErr("Nome e data de encerramento são obrigatórios");
       return;
     }
-    let deadline = form.deadline;
-    if (deadline.includes("/")) deadline = isoFromBR(deadline);
-    let start_date = form.start_date || null;
-    if (start_date && start_date.includes("/")) start_date = isoFromBR(start_date);
+    const deadline = isoFromBR(form.deadline);
+    if (!deadline) {
+      setErr("Data de encerramento inválida — use o formato dd/mm/aaaa");
+      return;
+    }
+    let start_date = null;
+    if (form.start_date && form.start_date.trim()) {
+      start_date = isoFromBR(form.start_date);
+      if (!start_date) {
+        setErr("Data de início inválida — use o formato dd/mm/aaaa");
+        return;
+      }
+    }
     setSaving(true);
     try {
       await onSave({
@@ -337,11 +368,37 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
           </div>
           <div className="field">
             <label>Início das Inscrições</label>
-            <input data-testid="cn-start" type="date" value={form.start_date} onChange={(e) => set("start_date", e.target.value)} />
+            <input
+              data-testid="cn-start"
+              type="text"
+              inputMode="numeric"
+              value={form.start_date}
+              onChange={(e) => set("start_date", maskBRDate(e.target.value))}
+              onPaste={(e) => {
+                e.preventDefault();
+                const txt = (e.clipboardData || window.clipboardData).getData("text");
+                set("start_date", maskBRDate(txt));
+              }}
+              placeholder="dd/mm/aaaa"
+              maxLength={10}
+            />
           </div>
           <div className="field">
             <label>Encerramento<span className="req">*</span></label>
-            <input data-testid="cn-deadline" type="date" value={form.deadline} onChange={(e) => set("deadline", e.target.value)} />
+            <input
+              data-testid="cn-deadline"
+              type="text"
+              inputMode="numeric"
+              value={form.deadline}
+              onChange={(e) => set("deadline", maskBRDate(e.target.value))}
+              onPaste={(e) => {
+                e.preventDefault();
+                const txt = (e.clipboardData || window.clipboardData).getData("text");
+                set("deadline", maskBRDate(txt));
+              }}
+              placeholder="dd/mm/aaaa"
+              maxLength={10}
+            />
           </div>
           <div className="field">
             <label>Valor da Inscrição (R$)</label>
