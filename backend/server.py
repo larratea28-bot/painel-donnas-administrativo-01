@@ -30,6 +30,9 @@ ADMIN_USERNAME = os.environ['ADMIN_USERNAME']
 ADMIN_PASSWORD = os.environ['ADMIN_PASSWORD']
 ADMIN2_USERNAME = os.environ.get('ADMIN2_USERNAME')
 ADMIN2_PASSWORD = os.environ.get('ADMIN2_PASSWORD')
+ADMIN3_USERNAME = os.environ.get('ADMIN3_USERNAME')
+ADMIN3_PASSWORD = os.environ.get('ADMIN3_PASSWORD')
+ADMIN3_MODULE = os.environ.get('ADMIN3_MODULE', 'concursos')
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_HOURS = 24 * 7  # 7 days for a personal tool
 HEALTH_CHECK_INTERVAL = 30  # seconds
@@ -40,6 +43,9 @@ PING_RETRY_ATTEMPTS = 2  # nº de tentativas antes de marcar offline
 PING_RETRY_DELAY = 10    # segundos entre tentativas
 PING_TIMEOUT = 10        # timeout por tentativa
 PING_USER_AGENT = "DonnasMonitor/1.0 (+https://boa-tarde-42.emergent.host)"
+CONCURSO_DAYS_THRESHOLD = 2     # daily reminder starts at <= 2 days remaining
+CONCURSO_CHECK_INTERVAL = 3600  # check deadlines every hour
+BR_TZ_OFFSET_HOURS = -3         # Brazil/Brasília fixed offset for "today" calculation
 
 fernet = Fernet(FERNET_KEY.encode())
 
@@ -114,6 +120,35 @@ class LoginRequest(BaseModel):
 class LoginResponse(BaseModel):
     token: str
     username: str
+    module: str = "vault"
+
+
+class ConcursoBase(BaseModel):
+    name: str
+    uf: str
+    deadline: str  # YYYY-MM-DD
+    tela_feita: bool = False
+    valor: Optional[float] = None
+
+
+class ConcursoCreate(ConcursoBase):
+    pass
+
+
+class ConcursoUpdate(BaseModel):
+    name: Optional[str] = None
+    uf: Optional[str] = None
+    deadline: Optional[str] = None
+    tela_feita: Optional[bool] = None
+    valor: Optional[float] = None
+
+
+class Concurso(ConcursoBase):
+    id: str
+    days_remaining: int = 0
+    expired: bool = False
+    created_at: str
+    updated_at: str
 
 
 class TelegramSettings(BaseModel):
@@ -207,11 +242,12 @@ async def login(body: LoginRequest):
     if not user or not verify_password(body.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Usuário ou senha inválidos")
     token = create_token(user["username"])
-    return LoginResponse(token=token, username=user["username"])
+    return LoginResponse(token=token, username=user["username"], module=user.get("module", "vault"))
 
 @api_router.get("/auth/me")
 async def me(current_user: str = Depends(get_current_user)):
-    return {"username": current_user}
+    user = await db.users.find_one({"username": current_user})
+    return {"username": current_user, "module": (user or {}).get("module", "vault")}
 
 
 # ---------- Telegram settings (per-user) ----------
@@ -555,33 +591,243 @@ async def health_check_loop():
         await asyncio.sleep(HEALTH_CHECK_INTERVAL)
 
 
-async def _seed_user(username: str, password: str):
+async def _seed_user(username: str, password: str, module: str = "vault"):
     existing = await db.users.find_one({"username": username})
     if existing is None:
         await db.users.insert_one({
             "username": username,
             "password_hash": hash_password(password),
+            "module": module,
             "created_at": datetime.now(timezone.utc).isoformat(),
         })
-        logger.info(f"user '{username}' seeded")
-    elif not verify_password(password, existing["password_hash"]):
-        await db.users.update_one(
-            {"username": username},
-            {"$set": {"password_hash": hash_password(password)}},
-        )
-        logger.info(f"user '{username}' password updated from .env")
+        logger.info(f"user '{username}' seeded (module={module})")
+    else:
+        updates = {}
+        if not verify_password(password, existing["password_hash"]):
+            updates["password_hash"] = hash_password(password)
+        if existing.get("module") != module:
+            updates["module"] = module
+        if updates:
+            await db.users.update_one({"username": username}, {"$set": updates})
+            logger.info(f"user '{username}' updated from .env ({list(updates.keys())})")
+
+
+# ---------- Concursos ----------
+def _br_today() -> "date_type":
+    """Return today's date in Brazil timezone (UTC-3, no DST)."""
+    from datetime import date as date_type
+    now_br = datetime.now(timezone.utc) + timedelta(hours=BR_TZ_OFFSET_HOURS)
+    return now_br.date()
+
+
+def _days_to(deadline_str: str) -> int:
+    """Days from BR today to deadline. Negative if past."""
+    from datetime import date as date_type
+    try:
+        deadline = date_type.fromisoformat(deadline_str)
+        return (deadline - _br_today()).days
+    except Exception:
+        return 0
+
+
+def _doc_to_concurso(doc: dict) -> Concurso:
+    days = _days_to(doc.get("deadline", ""))
+    return Concurso(
+        id=doc["id"],
+        name=doc["name"],
+        uf=doc.get("uf", ""),
+        deadline=doc.get("deadline", ""),
+        tela_feita=doc.get("tela_feita", False),
+        valor=doc.get("valor"),
+        days_remaining=days,
+        expired=days < 0,
+        created_at=doc["created_at"],
+        updated_at=doc["updated_at"],
+    )
+
+
+@api_router.get("/concursos", response_model=List[Concurso])
+async def list_concursos(current_user: str = Depends(get_current_user)):
+    docs = await db.concursos.find({"user_id": current_user}, {"_id": 0}).sort("deadline", 1).to_list(1000)
+    return [_doc_to_concurso(d) for d in docs]
+
+
+@api_router.post("/concursos", response_model=Concurso)
+async def create_concurso(body: ConcursoCreate, current_user: str = Depends(get_current_user)):
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {
+        "id": str(uuid.uuid4()),
+        "user_id": current_user,
+        "name": body.name.strip(),
+        "uf": (body.uf or "").strip(),
+        "deadline": body.deadline,
+        "tela_feita": bool(body.tela_feita),
+        "valor": body.valor,
+        "last_daily_reminder_date": None,
+        "created_at": now,
+        "updated_at": now,
+    }
+    await db.concursos.insert_one(doc)
+    return _doc_to_concurso(doc)
+
+
+@api_router.put("/concursos/{cid}", response_model=Concurso)
+async def update_concurso(cid: str, body: ConcursoUpdate, current_user: str = Depends(get_current_user)):
+    existing = await db.concursos.find_one({"id": cid, "user_id": current_user})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Concurso não encontrado")
+    updates = {}
+    for f in ["name", "uf", "deadline", "tela_feita", "valor"]:
+        val = getattr(body, f)
+        if val is not None:
+            updates[f] = val
+    updates["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.concursos.update_one({"id": cid, "user_id": current_user}, {"$set": updates})
+    doc = await db.concursos.find_one({"id": cid, "user_id": current_user}, {"_id": 0})
+    return _doc_to_concurso(doc)
+
+
+@api_router.delete("/concursos/{cid}")
+async def delete_concurso(cid: str, current_user: str = Depends(get_current_user)):
+    res = await db.concursos.delete_one({"id": cid, "user_id": current_user})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Concurso não encontrado")
+    return {"ok": True}
+
+
+async def notify_concurso_reminder(concurso_doc: dict, days_remaining: int):
+    user_id = concurso_doc.get("user_id")
+    if not user_id:
+        return
+    tdoc = await get_telegram_settings_doc(user_id)
+    if not tdoc.get("enabled"):
+        return
+    token = decrypt_str(tdoc.get("bot_token_enc"))
+    chat_id = tdoc.get("chat_id")
+    if not token or not chat_id:
+        return
+    name = concurso_doc.get("name", "?")
+    uf = concurso_doc.get("uf", "")
+    deadline = concurso_doc.get("deadline", "")
+    try:
+        dl_br = datetime.fromisoformat(deadline).strftime("%d/%m/%Y") if deadline else ""
+    except Exception:
+        dl_br = deadline
+    if days_remaining == 0:
+        head = "🔴 <b>ÚLTIMO DIA</b> de inscrição"
+    elif days_remaining == 1:
+        head = "🟠 <b>FALTA 1 DIA</b> para encerrar"
+    else:
+        head = f"🟡 <b>FALTAM {days_remaining} DIAS</b> para encerrar"
+    parts = [head, f"📌 <b>{name}</b>"]
+    if uf:
+        parts.append(f"📍 {uf}")
+    if dl_br:
+        parts.append(f"📅 Encerra em {dl_br}")
+    msg = "\n".join(parts)
+    ok, info = await send_telegram_message(token, chat_id, msg)
+    if not ok:
+        logger.warning(f"concurso reminder failed for {name}: {info}")
+
+
+async def run_concursos_reminder_cycle():
+    """For each concurso with <= CONCURSO_DAYS_THRESHOLD remaining and not yet expired,
+    fire a Telegram reminder once per day."""
+    today = _br_today()
+    today_iso = today.isoformat()
+    cursor = db.concursos.find({}, {"_id": 0})
+    async for c in cursor:
+        days = _days_to(c.get("deadline", ""))
+        if days < 0 or days > CONCURSO_DAYS_THRESHOLD:
+            continue
+        last_reminder = c.get("last_daily_reminder_date")
+        if last_reminder == today_iso:
+            continue
+        await db.concursos.update_one({"id": c["id"]}, {"$set": {"last_daily_reminder_date": today_iso}})
+        asyncio.create_task(notify_concurso_reminder(c, days))
+
+
+async def concursos_reminder_loop():
+    while True:
+        try:
+            await run_concursos_reminder_cycle()
+        except Exception as e:
+            logger.exception(f"concursos loop error: {e}")
+        await asyncio.sleep(CONCURSO_CHECK_INTERVAL)
+
+
+# Seed list — only inserted if user has no concursos yet
+CONCURSOS_SEED = [
+    ("Assembleia Legislativa do Ceará (ALECE)", "CE", "2026-06-13", True),
+    ("Prefeitura de Barcarena", "PA", "2026-06-30", False),
+    ("IBGE", "Nacional", "2026-07-01", True),
+    ("PND - Programa Nacional de Desenvolvimento", "Nacional", "2026-07-03", True),
+    ("Prefeitura de Araguaína", "TO", "2026-07-06", False),
+    ("Prefeitura de Carolina", "MA", "2026-07-06", False),
+    ("Polícia Militar (PM ES)", "ES", "2026-07-08", True),
+    ("SEDES DF", "DF", "2026-07-13", False),
+    ("Prefeitura de Altos", "PI", "2026-07-13", False),
+    ("Prefeitura de Campina Grande", "PB", "2026-07-13", True),
+    ("Polícia Militar (PM SP)", "SP", "2026-07-15", False),
+    ("Residência ENARE 2026", "Nacional", "2026-07-15", True),
+    ("Prefeitura de Ipatinga", "MG", "2026-07-17", False),
+    ("Prefeitura de Bom Repouso", "MG", "2026-07-20", False),
+    ("Prefeitura de Ubatuba", "SP", "2026-07-20", False),
+    ("Corpo de Bombeiros Militar (CBM AL)", "AL", "2026-07-21", False),
+    ("Prefeitura de Saquarema", "RJ", "2026-07-21", False),
+    ("Polícia Militar (PM PI)", "PI", "2026-07-22", False),
+    ("Prefeitura de Minaçu", "GO", "2026-07-27", False),
+    ("Prefeitura de Volta Redonda", "RJ", "2026-07-27", False),
+    ("Prefeitura de Paracatu", "MG", "2026-08-25", False),
+    ("Secretaria de Estado de Saúde (SES AL)", "AL", "2026-08-26", False),
+]
+
+
+async def seed_concursos_if_empty(user_id: str):
+    count = await db.concursos.count_documents({"user_id": user_id})
+    if count > 0:
+        return
+    now = datetime.now(timezone.utc).isoformat()
+    bulk = [
+        {
+            "id": str(uuid.uuid4()),
+            "user_id": user_id,
+            "name": n,
+            "uf": uf,
+            "deadline": dl,
+            "tela_feita": tf,
+            "valor": None,
+            "last_daily_reminder_date": None,
+            "created_at": now,
+            "updated_at": now,
+        }
+        for (n, uf, dl, tf) in CONCURSOS_SEED
+    ]
+    await db.concursos.insert_many(bulk)
+    logger.info(f"seeded {len(bulk)} concursos for user '{user_id}'")
 
 
 @app.on_event("startup")
 async def startup():
     # seed admin users idempotently
-    await _seed_user(ADMIN_USERNAME, ADMIN_PASSWORD)
+    await _seed_user(ADMIN_USERNAME, ADMIN_PASSWORD, "vault")
     if ADMIN2_USERNAME and ADMIN2_PASSWORD:
-        await _seed_user(ADMIN2_USERNAME, ADMIN2_PASSWORD)
+        await _seed_user(ADMIN2_USERNAME, ADMIN2_PASSWORD, "vault")
+    if ADMIN3_USERNAME and ADMIN3_PASSWORD:
+        await _seed_user(ADMIN3_USERNAME, ADMIN3_PASSWORD, ADMIN3_MODULE)
+        await seed_concursos_if_empty(ADMIN3_USERNAME)
+
+    # backfill module on existing users without it
+    await db.users.update_many(
+        {"module": {"$exists": False}},
+        {"$set": {"module": "vault"}},
+    )
 
     await db.users.create_index("username", unique=True)
     await db.projects.create_index("created_at")
     await db.projects.create_index("user_id")
+    await db.concursos.create_index("user_id")
+    await db.concursos.create_index("deadline")
 
     # Backfill: projects without user_id belong to the original admin
     bf = await db.projects.update_many(
@@ -602,9 +848,10 @@ async def startup():
             logger.info(f"migrated legacy telegram settings to '{new_id}'")
         await db.settings.delete_one({"_id": "telegram"})
 
-    # spawn the periodic health check
+    # spawn the periodic health check + concursos reminders
     asyncio.create_task(health_check_loop())
-    logger.info("health check loop started")
+    asyncio.create_task(concursos_reminder_loop())
+    logger.info("background loops started")
 
 
 @app.on_event("shutdown")

@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import LoginPage from "@/pages/LoginPage";
 import Dashboard from "@/pages/Dashboard";
+import ConcursosPage from "@/pages/ConcursosPage";
 
 function ProtectedRoute({ children }) {
   const { user } = useAuth();
@@ -20,6 +21,13 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
+function HomeRoute() {
+  const { user } = useAuth();
+  if (user === null) return null;
+  if (!user) return <Navigate to="/login" replace />;
+  return user.module === "concursos" ? <ConcursosPage /> : <Dashboard />;
+}
+
 function App() {
   return (
     <div className="App">
@@ -28,7 +36,7 @@ function App() {
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
-              <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+              <Route path="/" element={<ProtectedRoute><HomeRoute /></ProtectedRoute>} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </BrowserRouter>
