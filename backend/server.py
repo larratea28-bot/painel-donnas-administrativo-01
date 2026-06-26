@@ -127,6 +127,7 @@ class ConcursoBase(BaseModel):
     name: str
     uf: str
     deadline: str  # YYYY-MM-DD
+    start_date: Optional[str] = None  # YYYY-MM-DD (data de início das inscrições)
     tela_feita: bool = False
     valor: Optional[float] = None
 
@@ -139,6 +140,7 @@ class ConcursoUpdate(BaseModel):
     name: Optional[str] = None
     uf: Optional[str] = None
     deadline: Optional[str] = None
+    start_date: Optional[str] = None
     tela_feita: Optional[bool] = None
     valor: Optional[float] = None
 
@@ -661,6 +663,7 @@ async def create_concurso(body: ConcursoCreate, current_user: str = Depends(get_
         "name": body.name.strip(),
         "uf": (body.uf or "").strip(),
         "deadline": body.deadline,
+        "start_date": body.start_date or None,
         "tela_feita": bool(body.tela_feita),
         "valor": body.valor,
         "last_daily_reminder_date": None,
@@ -677,7 +680,7 @@ async def update_concurso(cid: str, body: ConcursoUpdate, current_user: str = De
     if not existing:
         raise HTTPException(status_code=404, detail="Concurso não encontrado")
     updates = {}
-    for f in ["name", "uf", "deadline", "tela_feita", "valor"]:
+    for f in ["name", "uf", "deadline", "start_date", "tela_feita", "valor"]:
         val = getattr(body, f)
         if val is not None:
             updates[f] = val

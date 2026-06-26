@@ -183,6 +183,7 @@ export default function ConcursosPage() {
                   <th style={th()}>#</th>
                   <th style={{ ...th(), textAlign: "left" }}>Concurso</th>
                   <th style={th()}>UF</th>
+                  <th style={th()}>Início</th>
                   <th style={th()}>Encerra</th>
                   <th style={th()}>Dias</th>
                   <th style={th()}>Tela</th>
@@ -200,6 +201,7 @@ export default function ConcursosPage() {
                         <div style={{ fontWeight: 700 }}>{c.name}</div>
                       </td>
                       <td style={td("center", "var(--text-2)")}>{c.uf || "—"}</td>
+                      <td style={td("center", "var(--text-3)")}>{c.start_date ? formatBR(c.start_date) : "—"}</td>
                       <td style={td("center", "var(--text-2)")}>{formatBR(c.deadline)}</td>
                       <td style={td("center")}>
                         <span data-testid={`status-${c.id}`} style={{
@@ -280,7 +282,7 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
   useEffect(() => {
     if (!open) return;
     setErr("");
-    setForm(initial ? { ...empty, ...initial, valor: initial.valor != null ? String(initial.valor) : "" } : empty);
+    setForm(initial ? { ...empty, ...initial, start_date: initial.start_date || "", valor: initial.valor != null ? String(initial.valor) : "" } : empty);
   }, [open, initial]);
 
   if (!open) return null;
@@ -295,12 +297,15 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
     }
     let deadline = form.deadline;
     if (deadline.includes("/")) deadline = isoFromBR(deadline);
+    let start_date = form.start_date || null;
+    if (start_date && start_date.includes("/")) start_date = isoFromBR(start_date);
     setSaving(true);
     try {
       await onSave({
         name: form.name.trim(),
         uf: (form.uf || "").trim(),
         deadline,
+        start_date,
         tela_feita: !!form.tela_feita,
         valor: form.valor ? parseFloat(form.valor) : null,
       });
@@ -329,6 +334,10 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
           <div className="field">
             <label>UF</label>
             <input data-testid="cn-uf" value={form.uf} onChange={(e) => set("uf", e.target.value)} placeholder="MG / Nacional" />
+          </div>
+          <div className="field">
+            <label>Início das Inscrições</label>
+            <input data-testid="cn-start" type="date" value={form.start_date} onChange={(e) => set("start_date", e.target.value)} />
           </div>
           <div className="field">
             <label>Encerramento<span className="req">*</span></label>
