@@ -267,7 +267,7 @@ async def get_telegram_settings(current_user: str = Depends(get_current_user)):
     doc = await get_telegram_settings_doc(current_user)
     return TelegramSettings(
         enabled=doc.get("enabled", False),
-        bot_token=None,  # never expose stored token
+        bot_token=decrypt_str(doc.get("bot_token_enc")),  # devolve o token decifrado pro próprio dono
         chat_id=doc.get("chat_id"),
         has_token=bool(doc.get("bot_token_enc")),
     )

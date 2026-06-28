@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Send, Save, CheckCircle2, AlertCircle, Bot } from "lucide-react";
+import { Send, Save, CheckCircle2, AlertCircle, Bot, Eye, EyeOff } from "lucide-react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 
@@ -11,15 +11,17 @@ export default function SettingsModal({ open, onClose }) {
   const [botToken, setBotToken] = useState("");
   const [chatId, setChatId] = useState("");
   const [hasToken, setHasToken] = useState(false);
+  const [showToken, setShowToken] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setLoading(true);
+    setShowToken(false);
     api.get("/settings/telegram").then(({ data }) => {
       setEnabled(!!data.enabled);
       setChatId(data.chat_id || "");
       setHasToken(!!data.has_token);
-      setBotToken("");
+      setBotToken(data.bot_token || "");
     }).catch(() => {}).finally(() => setLoading(false));
   }, [open]);
 
@@ -88,21 +90,44 @@ export default function SettingsModal({ open, onClose }) {
                 <div className="field">
                   <label>
                     Bot Token
-                    {hasToken && !botToken && (
+                    {hasToken && (
                       <span style={{ marginLeft: 10, color: "#10b981", display: "inline-flex", alignItems: "center", gap: 4, fontSize: 9 }}>
-                        <CheckCircle2 size={10} /> JÁ CONFIGURADO
+                        <CheckCircle2 size={10} /> CONFIGURADO
                       </span>
                     )}
                   </label>
-                  <input
-                    type="password"
-                    value={botToken}
-                    onChange={(e) => setBotToken(e.target.value)}
-                    placeholder={hasToken ? "•••••••••••••••• (preencha pra alterar)" : "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11"}
-                    data-testid="tg-token-input"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
+                  <div style={{ position: "relative" }}>
+                    <input
+                      type={showToken ? "text" : "password"}
+                      value={botToken}
+                      onChange={(e) => setBotToken(e.target.value)}
+                      placeholder={hasToken ? "•••••••••••••••• (já configurado)" : "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11"}
+                      data-testid="tg-token-input"
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="off"
+                      spellCheck={false}
+                      name={`tg-bot-token-${Math.random().toString(36).slice(2, 8)}`}
+                      data-lpignore="true"
+                      data-form-type="other"
+                      readOnly
+                      onFocus={(e) => e.target.removeAttribute("readonly")}
+                      style={{ paddingRight: 40 }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowToken(!showToken)}
+                      data-testid="tg-token-toggle"
+                      title={showToken ? "Esconder" : "Mostrar"}
+                      style={{
+                        position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)",
+                        background: "transparent", border: "none", color: "var(--text-3)", cursor: "pointer",
+                        padding: 4, display: "flex", alignItems: "center",
+                      }}
+                    >
+                      {showToken ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
+                  </div>
                 </div>
                 <div className="field">
                   <label>Chat ID do grupo</label>
