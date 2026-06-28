@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { toast } from "sonner";
-import ProjectCard from "@/components/ProjectCard";
+import ProjectRow from "@/components/ProjectRow";
 import ProjectModal from "@/components/ProjectModal";
 import SettingsModal from "@/components/SettingsModal";
 import { ensureNotificationPermission, playAlertBeep, showNotification } from "@/lib/alerts";
@@ -228,23 +228,42 @@ export default function Dashboard() {
         ) : filtered.length === 0 ? (
           <EmptyState onAdd={() => { setEditing(null); setModalOpen(true); }} hasProjects={projects.length > 0} />
         ) : (
-          <div
-            data-testid="projects-grid"
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
-              gap: 16,
-            }}
-          >
-            {filtered.map((p) => (
-              <ProjectCard
-                key={p.id}
-                project={p}
-                onChanged={(updated) => setProjects((prev) => prev.map((x) => x.id === updated.id ? updated : x))}
-                onEdit={(proj) => { setEditing(proj); setModalOpen(true); }}
-                onDelete={(id) => setProjects((prev) => prev.filter((x) => x.id !== id))}
-              />
-            ))}
+          <div data-testid="projects-grid" style={{ border: "1px solid var(--border)", background: "var(--surface)", overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "JetBrains Mono", fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: "var(--bg-2)", textTransform: "uppercase", letterSpacing: "0.15em", fontSize: 9, color: "var(--text-3)" }}>
+                  <th style={{ padding: "10px 12px", textAlign: "center", fontWeight: 700, width: 110 }}>Status</th>
+                  <th style={{ padding: "10px 12px", textAlign: "left", fontWeight: 700 }}>Projeto</th>
+                  <th style={{ padding: "10px 12px", textAlign: "left", fontWeight: 700 }}>URL</th>
+                  <th style={{ padding: "10px 12px", textAlign: "center", fontWeight: 700, width: 90 }}>Check</th>
+                  <th style={{ padding: "10px 12px", textAlign: "left", fontWeight: 700, width: 240 }}>Credenciais</th>
+                  <th style={{ padding: "10px 12px", textAlign: "center", fontWeight: 700, width: 280 }}>Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((p) => (
+                  <ProjectRow
+                    key={p.id}
+                    project={p}
+                    onChanged={(updated) => setProjects((prev) => prev.map((x) => x.id === updated.id ? updated : x))}
+                    onEdit={(proj) => { setEditing(proj); setModalOpen(true); }}
+                    onDelete={(id) => setProjects((prev) => prev.filter((x) => x.id !== id))}
+                  />
+                ))}
+              </tbody>
+            </table>
+            <style>{`
+              .spin { animation: spin 0.9s linear infinite; }
+              @keyframes spin { to { transform: rotate(360deg); } }
+              @keyframes pulse {
+                0%, 100% { opacity: 1; }
+                50% { opacity: 0.5; }
+              }
+              @keyframes alert-pulse {
+                0%, 100% { opacity: 1; }
+                50% { opacity: 0.4; }
+              }
+            `}</style>
           </div>
         )}
       </main>
