@@ -12,6 +12,21 @@ function timeAgo(iso) {
   return `${Math.floor(diff / 86400)}d`;
 }
 
+function formatBR(iso) {
+  if (!iso) return "—";
+  const [y, m, d] = iso.split("-");
+  if (!y || !m || !d) return iso;
+  return `${d}/${m}/${y}`;
+}
+
+function deadlineStatus(days, expired) {
+  if (days == null) return null;
+  if (expired) return { label: "ENCERRADO", color: "#52525b", bg: "#27272a22" };
+  if (days <= 2) return { label: "URGENTE", color: "#ef4444", bg: "#ef444422" };
+  if (days <= 7) return { label: "PERTO", color: "#f59e0b", bg: "#f59e0b22" };
+  return { label: "ABERTO", color: "#10b981", bg: "#10b98122" };
+}
+
 export default function ProjectRow({ project, onChanged, onEdit, onDelete }) {
   const [revealed, setRevealed] = useState(false);
   const [pinging, setPinging] = useState(false);
@@ -124,6 +139,28 @@ export default function ProjectRow({ project, onChanged, onEdit, onDelete }) {
           <div style={{ fontSize: 9, color: "var(--text-3)", marginTop: 2 }}>{project.response_time_ms}ms</div>
         )}
       </td>
+
+      {/* Encerramento + dias */}
+      <td style={td("center")}>
+        {project.deadline ? (
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+            <div style={{ fontSize: 10, color: "var(--text-2)" }}>{formatBR(project.deadline)}</div>
+            {(() => {
+              const st = deadlineStatus(project.days_remaining, project.expired);
+              return st ? (
+                <span style={{
+                  display: "inline-block", padding: "2px 6px",
+                  color: st.color, background: st.bg, border: `1px solid ${st.color}55`,
+                  fontSize: 8, letterSpacing: "0.15em", fontWeight: 700,
+                }}>
+                  {project.expired ? "ENCERRADO" : `${project.days_remaining}d · ${st.label}`}
+                </span>
+              ) : null;
+            })()}
+          </div>
+        ) : <span style={{ color: "var(--text-3)", fontSize: 11 }}>—</span>}
+      </td>
+
 
       {/* Credenciais */}
       <td style={td("left")}>

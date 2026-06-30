@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 export default function ProjectModal({ open, initial, onClose, onSave }) {
   const empty = {
     name: "", site_url: "", admin_url: "", username: "", password: "",
-    category: "", icon_url: "", notes: "", color: "#10b981",
+    category: "", icon_url: "", notes: "", color: "#10b981", deadline: "",
   };
   const [form, setForm] = useState(empty);
   const [saving, setSaving] = useState(false);
@@ -12,9 +12,28 @@ export default function ProjectModal({ open, initial, onClose, onSave }) {
   useEffect(() => {
     if (open) {
       setErr("");
-      setForm(initial ? { ...empty, ...initial } : empty);
+      if (initial) {
+        // converte ISO -> BR (dd/mm/yyyy) só pra exibição
+        const iso = initial.deadline || "";
+        const br = iso && iso.includes("-") ? iso.split("-").reverse().join("/") : iso;
+        setForm({ ...empty, ...initial, deadline: br });
+      } else {
+        setForm(empty);
+      }
     }
   }, [open, initial]);
+
+  const maskBR = (s) => {
+    const d = (s || "").replace(/\D/g, "").slice(0, 8);
+    if (d.length <= 2) return d;
+    if (d.length <= 4) return `${d.slice(0,2)}/${d.slice(2)}`;
+    return `${d.slice(0,2)}/${d.slice(2,4)}/${d.slice(4)}`;
+  };
+  const brToIso = (br) => {
+    const d = (br || "").replace(/\D/g, "");
+    if (d.length !== 8) return "";
+    return `${d.slice(4,8)}-${d.slice(2,4)}-${d.slice(0,2)}`;
+  };
 
   if (!open) return null;
   const set = (k, v) => setForm({ ...form, [k]: v });
@@ -28,7 +47,19 @@ export default function ProjectModal({ open, initial, onClose, onSave }) {
     }
     setSaving(true);
     try {
-      await onSave(form);
+      const payload = { ...form };
+      if (form.deadline) {
+        const iso = brToIso(form.deadline);
+        if (!iso) {
+          setErr("Data de encerramento inválida — use dd/mm/aaaa");
+          setSaving(false);
+          return;
+        }
+        payload.deadline = iso;
+      } else {
+        payload.deadline = null;
+      }
+      await onSave(payload);
       onClose();
     } catch (e2) {
       const msg = e2?.response?.data?.detail || "Erro ao salvar";
@@ -72,6 +103,19 @@ export default function ProjectModal({ open, initial, onClose, onSave }) {
           <div className="field">
             <label>Categoria / Tag</label>
             <input data-testid="project-category-input" value={form.category || ""} onChange={(e) => set("category", e.target.value)} placeholder="saas, blog, ecommerce..." />
+          </div>
+          <div className="field">
+            <label>Data de Encerramento</label>
+            <input
+              data-testid="project-deadline-input"
+              type="text"
+              inputMode="numeric"
+              value={form.deadline || ""}
+              onChange={(e) => set("deadline", maskBR(e.target.value))}
+              onPaste={(e) => { e.preventDefault(); const t = (e.clipboardData||window.clipboardData).getData("text"); set("deadline", maskBR(t)); }}
+              placeholder="dd/mm/aaaa (opcional)"
+              maxLength={10}
+            />
           </div>
           <div className="field">
             <label>Cor de destaque</label>

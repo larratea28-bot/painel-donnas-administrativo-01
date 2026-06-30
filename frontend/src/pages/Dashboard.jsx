@@ -31,6 +31,9 @@ export default function Dashboard() {
   const [editing, setEditing] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [notifPerm, setNotifPerm] = useState(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
+  const [notifDisabled, setNotifDisabled] = useState(() => {
+    try { return localStorage.getItem("donnas_notif_disabled") === "1"; } catch { return false; }
+  });
   const seenAlertsRef = useRef(loadSeen());
 
   const fetchProjects = async () => {
@@ -49,6 +52,7 @@ export default function Dashboard() {
   };
 
   const checkForNewAlerts = (incoming) => {
+    if (notifDisabled) return; // usuário desligou alertas
     const seen = seenAlertsRef.current;
     let changed = false;
     incoming.forEach((p) => {
@@ -59,7 +63,6 @@ export default function Dashboard() {
         if (seen.has(key)) return;
         seen.add(key);
         changed = true;
-        // Fire alert
         playAlertBeep(severity);
         const title = severity >= 2 ? `🚨 ${p.name} ainda offline` : `⚠️ ${p.name} caiu`;
         const body = `${p.site_url} — ${label}`;
@@ -68,6 +71,26 @@ export default function Dashboard() {
       });
     });
     if (changed) saveSeen(seen);
+  };
+
+  const toggleNotifications = async () => {
+    if (notifDisabled) {
+      // re-habilitar: precisa de permissão ainda
+      const perm = await ensureNotificationPermission();
+      setNotifPerm(perm);
+      if (perm !== "granted") {
+        toast.error("> permissão do navegador negada. ative nas configurações do site.");
+        return;
+      }
+      localStorage.setItem("donnas_notif_disabled", "0");
+      setNotifDisabled(false);
+      toast.success("> alertas religados");
+    } else {
+      // desligar (mantém permissão do browser mas não dispara nada)
+      localStorage.setItem("donnas_notif_disabled", "1");
+      setNotifDisabled(true);
+      toast.message("> alertas desligados neste painel");
+    }
   };
 
   useEffect(() => {
@@ -236,6 +259,7 @@ export default function Dashboard() {
                   <th style={{ padding: "10px 12px", textAlign: "left", fontWeight: 700 }}>Projeto</th>
                   <th style={{ padding: "10px 12px", textAlign: "left", fontWeight: 700 }}>URL</th>
                   <th style={{ padding: "10px 12px", textAlign: "center", fontWeight: 700, width: 90 }}>Check</th>
+                  <th style={{ padding: "10px 12px", textAlign: "center", fontWeight: 700, width: 110 }}>Encerra</th>
                   <th style={{ padding: "10px 12px", textAlign: "left", fontWeight: 700, width: 240 }}>Credenciais</th>
                   <th style={{ padding: "10px 12px", textAlign: "center", fontWeight: 700, width: 280 }}>Ações</th>
                 </tr>

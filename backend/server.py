@@ -197,6 +197,7 @@ class ProjectUpdate(BaseModel):
     icon_url: Optional[str] = None
     notes: Optional[str] = None
     color: Optional[str] = None
+    deadline: Optional[str] = None
 
 
 class Project(ProjectBase):
@@ -214,6 +215,8 @@ class Project(ProjectBase):
 
 # ---------- DB helpers ----------
 def doc_to_project(doc: dict) -> Project:
+    deadline = doc.get("deadline")
+    days = _days_to(deadline) if deadline else None
     return Project(
         id=doc["id"],
         name=doc["name"],
@@ -225,6 +228,7 @@ def doc_to_project(doc: dict) -> Project:
         icon_url=doc.get("icon_url"),
         notes=doc.get("notes"),
         color=doc.get("color") or "#10B981",
+        deadline=deadline,
         status=doc.get("status", "unknown"),
         last_checked=doc.get("last_checked"),
         response_time_ms=doc.get("response_time_ms"),
@@ -232,6 +236,8 @@ def doc_to_project(doc: dict) -> Project:
         offline_since=doc.get("offline_since"),
         alert_1m_at=doc.get("alert_1m_at"),
         alert_3m_at=doc.get("alert_3m_at"),
+        days_remaining=days,
+        expired=(days is not None and days < 0),
         created_at=doc["created_at"],
         updated_at=doc["updated_at"],
     )
@@ -425,6 +431,7 @@ async def create_project(body: ProjectCreate, current_user: str = Depends(get_cu
         "icon_url": body.icon_url,
         "notes": body.notes,
         "color": body.color or "#10B981",
+        "deadline": body.deadline or None,
         "status": "unknown",
         "last_checked": None,
         "response_time_ms": None,
@@ -446,7 +453,7 @@ async def update_project(project_id: str, body: ProjectUpdate, current_user: str
     if not existing:
         raise HTTPException(status_code=404, detail="Projeto não encontrado")
     updates = {}
-    for field in ["name", "site_url", "admin_url", "category", "icon_url", "notes", "color"]:
+    for field in ["name", "site_url", "admin_url", "category", "icon_url", "notes", "color", "deadline"]:
         val = getattr(body, field)
         if val is not None:
             updates[field] = val
