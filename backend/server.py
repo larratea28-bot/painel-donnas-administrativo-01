@@ -181,6 +181,7 @@ class ProjectBase(BaseModel):
     icon_url: Optional[str] = None
     notes: Optional[str] = None
     color: Optional[str] = "#10B981"
+    deadline: Optional[str] = None  # YYYY-MM-DD (opcional, p/ contagem regressiva)
 
 
 class ProjectCreate(ProjectBase):
@@ -209,6 +210,8 @@ class Project(ProjectBase):
     offline_since: Optional[str] = None
     alert_1m_at: Optional[str] = None
     alert_3m_at: Optional[str] = None
+    days_remaining: Optional[int] = None
+    expired: bool = False
     created_at: str
     updated_at: str
 
