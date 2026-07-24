@@ -127,7 +127,7 @@ class ConcursoBase(BaseModel):
     name: str
     uf: str
     deadline: str  # YYYY-MM-DD
-    start_date: Optional[str] = None  # YYYY-MM-DD (data de início das inscrições)
+    vagas: Optional[int] = None
     tela_feita: bool = False
     valor: Optional[float] = None
 
@@ -140,7 +140,7 @@ class ConcursoUpdate(BaseModel):
     name: Optional[str] = None
     uf: Optional[str] = None
     deadline: Optional[str] = None
-    start_date: Optional[str] = None
+    vagas: Optional[int] = None
     tela_feita: Optional[bool] = None
     valor: Optional[float] = None
 
@@ -649,6 +649,7 @@ def _doc_to_concurso(doc: dict) -> Concurso:
         name=doc["name"],
         uf=doc.get("uf", ""),
         deadline=doc.get("deadline", ""),
+        vagas=doc.get("vagas"),
         tela_feita=doc.get("tela_feita", False),
         valor=doc.get("valor"),
         days_remaining=days,
@@ -673,7 +674,7 @@ async def create_concurso(body: ConcursoCreate, current_user: str = Depends(get_
         "name": body.name.strip(),
         "uf": (body.uf or "").strip(),
         "deadline": body.deadline,
-        "start_date": body.start_date or None,
+        "vagas": body.vagas,
         "tela_feita": bool(body.tela_feita),
         "valor": body.valor,
         "last_daily_reminder_date": None,

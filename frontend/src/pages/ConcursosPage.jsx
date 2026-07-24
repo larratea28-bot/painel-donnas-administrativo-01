@@ -194,7 +194,7 @@ export default function ConcursosPage() {
                   <th style={th()}>#</th>
                   <th style={{ ...th(), textAlign: "left" }}>Concurso</th>
                   <th style={th()}>UF</th>
-                  <th style={th()}>Início</th>
+                  <th style={th()}>Vagas</th>
                   <th style={th()}>Encerra</th>
                   <th style={th()}>Dias</th>
                   <th style={th()}>Tela</th>
@@ -212,7 +212,7 @@ export default function ConcursosPage() {
                         <div style={{ fontWeight: 700 }}>{c.name}</div>
                       </td>
                       <td style={td("center", "var(--text-2)")}>{c.uf || "—"}</td>
-                      <td style={td("center", "var(--text-3)")}>{c.start_date ? formatBR(c.start_date) : "—"}</td>
+                      <td style={td("center", "var(--text)")}>{c.vagas != null ? c.vagas : "—"}</td>
                       <td style={td("center", "var(--text-2)")}>{formatBR(c.deadline)}</td>
                       <td style={td("center")}>
                         <span data-testid={`status-${c.id}`} style={{
@@ -298,8 +298,8 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
         ...empty,
         ...initial,
         // converte ISO (yyyy-mm-dd) -> BR (dd/mm/yyyy) só pra exibição no input
-        start_date: initial.start_date ? formatBR(initial.start_date) : "",
         deadline: initial.deadline ? formatBR(initial.deadline) : "",
+        vagas: initial.vagas != null ? String(initial.vagas) : "",
         valor: initial.valor != null ? String(initial.valor) : "",
       });
     } else {
@@ -322,21 +322,13 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
       setErr("Data de encerramento inválida — use o formato dd/mm/aaaa");
       return;
     }
-    let start_date = null;
-    if (form.start_date && form.start_date.trim()) {
-      start_date = isoFromBR(form.start_date);
-      if (!start_date) {
-        setErr("Data de início inválida — use o formato dd/mm/aaaa");
-        return;
-      }
-    }
     setSaving(true);
     try {
       await onSave({
         name: form.name.trim(),
         uf: (form.uf || "").trim(),
         deadline,
-        start_date,
+        vagas: form.vagas ? parseInt(form.vagas, 10) : null,
         tela_feita: !!form.tela_feita,
         valor: form.valor ? parseFloat(form.valor) : null,
       });
@@ -367,20 +359,14 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
             <input data-testid="cn-uf" value={form.uf} onChange={(e) => set("uf", e.target.value)} placeholder="MG / Nacional" />
           </div>
           <div className="field">
-            <label>Início das Inscrições</label>
+            <label>Vagas</label>
             <input
-              data-testid="cn-start"
-              type="text"
-              inputMode="numeric"
-              value={form.start_date}
-              onChange={(e) => set("start_date", maskBRDate(e.target.value))}
-              onPaste={(e) => {
-                e.preventDefault();
-                const txt = (e.clipboardData || window.clipboardData).getData("text");
-                set("start_date", maskBRDate(txt));
-              }}
-              placeholder="dd/mm/aaaa"
-              maxLength={10}
+              data-testid="cn-vagas"
+              type="number"
+              min="0"
+              value={form.vagas}
+              onChange={(e) => set("vagas", e.target.value)}
+              placeholder="ex: 150"
             />
           </div>
           <div className="field">
