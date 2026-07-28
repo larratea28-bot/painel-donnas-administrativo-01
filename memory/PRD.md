@@ -32,19 +32,33 @@ Solo developer/maker que mantém vários sites próprios (com painéis admin via
 - ✅ Branding Donnas: logo no login, no dashboard, favicon e título da aba.
 - ✅ Testing agent: 17/17 backend pytest + 14/14 frontend flows aprovados.
 
+## What's been implemented (2026-02)
+- ✅ Multi-tenant: usuários `donas`, `campanha` (módulo `vault`) e `concurso` (módulo `concursos`). Dados isolados por `user_id`.
+- ✅ Módulo Vault reformulado em Data Table densa (`ProjectRow.jsx`) com coluna "Encerra" (deadline).
+- ✅ Módulo Concursos: CRUD com colunas Nome, UF, Vagas, Encerramento, Dias, Tela Feita, Valor.
+- ✅ Notificações browser + Web Audio API + Telegram Bot integration (`SettingsModal.jsx`, autofill-safe).
+- ✅ Health monitor: polling 30s, retry, cooldown de 2h por alerta.
+- ✅ Alertas diários Telegram de Concursos ≤ 2 dias do deadline.
+- ✅ Tema light/dark (`ThemeContext.jsx`).
+- ✅ Inputs de data com máscara `dd/mm/aaaa` (paste-friendly) substituindo `type="date"`.
+- ✅ **[2026-02-28] Coluna "Prorrogado" (Sim/Não) em Concursos** — toggle inline igual "Tela Feita", persistido no backend (`prorrogado: bool`).
+- ✅ **[2026-02-28] Bulk delete em Concursos** — checkboxes por linha + master checkbox + barra "N SELECIONADO(S) · EXCLUIR SELECIONADOS", endpoint `POST /api/concursos/bulk-delete`.
+
 ## Decisões tomadas / descartadas
 - ❌ **Auto-login via URL hash**: implementado e depois revertido por escolha do usuário (preferiu fluxo manual com clipboard).
 - ❌ **Página /setup com snippet**: removida junto com o auto-login.
 - ⚠️ **Badge "Made with Emergent"**: não removível via código (controle de plataforma). Removível apenas via plano específico/suporte Emergent ou deploy fora da plataforma.
 
 ## Backlog / Próximos passos
+- **P1** — Verificar regressão do refactor `start_date` → `vagas` em Concursos (edge cases de update).
+- **P1** — Refatorar `server.py` (~900 linhas) em routers separados: `auth`, `vault`, `concursos`, `settings`.
 - **P1** — Import em massa: colar texto do bloco de notas e parsear projetos automaticamente.
 - **P1** — Tags coloridas dedicadas + agrupamento visual por categoria.
 - **P2** — Histórico de uptime 24h por projeto (mini gráfico).
-- **P2** — Notificação (Telegram/Email/Webhook) quando um site cair.
 - **P2** — Geração de QR code para login mobile rápido.
 - **P3** — Backup/export criptografado do vault inteiro.
 - **P3** — Multi-usuário com permissões por projeto.
+- **P3** — Filtro/stat "Prorrogados" no header do Concursos (contador dedicado).
 
 ## Files
 - Backend: `/app/backend/server.py`, `/app/backend/.env`, `/app/backend/requirements.txt`

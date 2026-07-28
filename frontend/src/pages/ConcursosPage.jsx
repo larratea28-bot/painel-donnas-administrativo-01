@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, Search, LogOut, Sun, Moon, Settings, Pencil, Trash2, ExternalLink } from "lucide-react";
+import { Plus, Search, LogOut, Sun, Moon, Settings, Pencil, Trash2, ExternalLink, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -47,6 +47,8 @@ export default function ConcursosPage() {
   const [editing, setEditing] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const fetchAll = async () => {
     try {
@@ -118,6 +120,57 @@ export default function ConcursosPage() {
     }
   };
 
+  const toggleProrrogado = async (c) => {
+    try {
+      const { data } = await api.put(`/concursos/${c.id}`, { prorrogado: !c.prorrogado });
+      setItems((prev) => prev.map((x) => (x.id === data.id ? data : x)));
+    } catch {
+      toast.error("> falha ao atualizar");
+    }
+  };
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelectedIds((prev) => {
+      const visibleIds = filtered.map((c) => c.id);
+      const allSelected = visibleIds.length > 0 && visibleIds.every((id) => prev.has(id));
+      if (allSelected) {
+        const next = new Set(prev);
+        visibleIds.forEach((id) => next.delete(id));
+        return next;
+      }
+      const next = new Set(prev);
+      visibleIds.forEach((id) => next.add(id));
+      return next;
+    });
+  };
+
+  const clearSelection = () => setSelectedIds(new Set());
+
+  const onBulkDelete = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    if (!window.confirm(`Excluir ${ids.length} concurso(s) selecionado(s)?`)) return;
+    setBulkDeleting(true);
+    try {
+      const { data } = await api.post(`/concursos/bulk-delete`, { ids });
+      setItems((prev) => prev.filter((x) => !selectedIds.has(x.id)));
+      setSelectedIds(new Set());
+      toast.success(`> ${data.deleted || ids.length} concurso(s) removido(s)`);
+    } catch {
+      toast.error("> falha ao excluir em massa");
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   return (
     <div style={{ position: "relative", zIndex: 1, minHeight: "100vh" }}>
       {/* HEADER */}
@@ -176,6 +229,19 @@ export default function ConcursosPage() {
             <button key={f.k} onClick={() => setFilter(f.k)} className={filter === f.k ? "btn-primary" : "btn-ghost"} data-testid={`filter-${f.k}`} style={{ fontSize: 10, padding: "8px 12px" }}>{f.l}</button>
           ))}
         </div>
+        {selectedIds.size > 0 && (
+          <div data-testid="bulk-bar" style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", border: "1px solid #ef4444", background: "#ef444414" }}>
+            <span style={{ fontSize: 10, letterSpacing: "0.15em", color: "#ef4444", fontWeight: 700 }}>
+              {String(selectedIds.size).padStart(2, "0")} SELECIONADO(S)
+            </span>
+            <button onClick={clearSelection} className="btn-ghost" data-testid="bulk-clear" title="limpar seleção" style={{ padding: "4px 8px", fontSize: 10 }}>
+              <X size={11} />
+            </button>
+            <button onClick={onBulkDelete} disabled={bulkDeleting} className="btn-danger" data-testid="bulk-delete-btn" style={{ padding: "6px 10px", fontSize: 10, display: "flex", alignItems: "center", gap: 6 }}>
+              <Trash2 size={11} /> {bulkDeleting ? "EXCLUINDO…" : "EXCLUIR SELECIONADOS"}
+            </button>
+          </div>
+        )}
       </section>
 
       {/* TABLE */}
@@ -191,6 +257,22 @@ export default function ConcursosPage() {
             <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "JetBrains Mono", fontSize: 12 }}>
               <thead>
                 <tr style={{ background: "var(--bg-2)", textTransform: "uppercase", letterSpacing: "0.15em", fontSize: 9, color: "var(--text-3)" }}>
+                  <th style={th()}>
+                    <input
+                      type="checkbox"
+                      data-testid="select-all-checkbox"
+                      onChange={toggleSelectAll}
+                      checked={filtered.length > 0 && filtered.every((c) => selectedIds.has(c.id))}
+                      ref={(el) => {
+                        if (el) {
+                          const some = filtered.some((c) => selectedIds.has(c.id));
+                          const all = filtered.length > 0 && filtered.every((c) => selectedIds.has(c.id));
+                          el.indeterminate = some && !all;
+                        }
+                      }}
+                      style={{ cursor: "pointer" }}
+                    />
+                  </th>
                   <th style={th()}>#</th>
                   <th style={{ ...th(), textAlign: "left" }}>Concurso</th>
                   <th style={th()}>UF</th>
@@ -198,6 +280,7 @@ export default function ConcursosPage() {
                   <th style={th()}>Encerra</th>
                   <th style={th()}>Dias</th>
                   <th style={th()}>Tela</th>
+                  <th style={th()}>Prorrogado</th>
                   <th style={th()}>Valor</th>
                   <th style={th()}>Ações</th>
                 </tr>
@@ -206,7 +289,16 @@ export default function ConcursosPage() {
                 {filtered.map((c, idx) => {
                   const st = statusFor(c.days_remaining, c.expired);
                   return (
-                    <tr key={c.id} data-testid={`concurso-row-${c.id}`} style={{ borderTop: "1px solid var(--border)" }}>
+                    <tr key={c.id} data-testid={`concurso-row-${c.id}`} style={{ borderTop: "1px solid var(--border)", background: selectedIds.has(c.id) ? "#ef444410" : "transparent" }}>
+                      <td style={td("center")}>
+                        <input
+                          type="checkbox"
+                          data-testid={`select-${c.id}`}
+                          checked={selectedIds.has(c.id)}
+                          onChange={() => toggleSelect(c.id)}
+                          style={{ cursor: "pointer" }}
+                        />
+                      </td>
                       <td style={td("center", "var(--text-3)")}>{String(idx + 1).padStart(2, "0")}</td>
                       <td style={td("left", "var(--text)")}>
                         <div style={{ fontWeight: 700 }}>{c.name}</div>
@@ -231,6 +323,16 @@ export default function ConcursosPage() {
                           padding: "3px 10px", fontSize: 10, fontFamily: "Space Mono", fontWeight: 700, cursor: "pointer", letterSpacing: "0.1em",
                         }}>
                           {c.tela_feita ? "✓ SIM" : "NÃO"}
+                        </button>
+                      </td>
+                      <td style={td("center")}>
+                        <button onClick={() => toggleProrrogado(c)} data-testid={`prorrogado-${c.id}`} title="alternar 'prorrogado'" style={{
+                          background: c.prorrogado ? "#f59e0b33" : "transparent",
+                          border: `1px solid ${c.prorrogado ? "#f59e0b" : "var(--border)"}`,
+                          color: c.prorrogado ? "#f59e0b" : "var(--text-3)",
+                          padding: "3px 10px", fontSize: 10, fontFamily: "Space Mono", fontWeight: 700, cursor: "pointer", letterSpacing: "0.1em",
+                        }}>
+                          {c.prorrogado ? "✓ SIM" : "NÃO"}
                         </button>
                       </td>
                       <td style={td("right", "var(--text-2)")}>
@@ -285,7 +387,7 @@ function Stat({ label, value, color, testId }) {
 }
 
 function ConcursoModal({ open, initial, onClose, onSave }) {
-  const empty = { name: "", uf: "", deadline: "", tela_feita: false, valor: "" };
+  const empty = { name: "", uf: "", deadline: "", tela_feita: false, prorrogado: false, valor: "" };
   const [form, setForm] = useState(empty);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
@@ -330,6 +432,7 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
         deadline,
         vagas: form.vagas ? parseInt(form.vagas, 10) : null,
         tela_feita: !!form.tela_feita,
+        prorrogado: !!form.prorrogado,
         valor: form.valor ? parseFloat(form.valor) : null,
       });
     } catch (e2) {
@@ -399,6 +502,17 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
               fontFamily: "Space Mono", fontWeight: 700, fontSize: 12, letterSpacing: "0.1em", textTransform: "uppercase", cursor: "pointer", textAlign: "left",
             }}>
               {form.tela_feita ? "✓ SIM" : "NÃO"}
+            </button>
+          </div>
+          <div className="field">
+            <label>Prorrogado?</label>
+            <button type="button" onClick={() => set("prorrogado", !form.prorrogado)} data-testid="cn-prorrogado" style={{
+              padding: "10px 12px", border: `1px solid ${form.prorrogado ? "#f59e0b" : "var(--border)"}`,
+              background: form.prorrogado ? "#f59e0b33" : "var(--bg)",
+              color: form.prorrogado ? "#f59e0b" : "var(--text-3)",
+              fontFamily: "Space Mono", fontWeight: 700, fontSize: 12, letterSpacing: "0.1em", textTransform: "uppercase", cursor: "pointer", textAlign: "left",
+            }}>
+              {form.prorrogado ? "✓ SIM" : "NÃO"}
             </button>
           </div>
 
