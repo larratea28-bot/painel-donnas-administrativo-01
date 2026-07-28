@@ -691,7 +691,7 @@ async def update_concurso(cid: str, body: ConcursoUpdate, current_user: str = De
     if not existing:
         raise HTTPException(status_code=404, detail="Concurso não encontrado")
     updates = {}
-    for f in ["name", "uf", "deadline", "start_date", "tela_feita", "valor"]:
+    for f in ["name", "uf", "deadline", "vagas", "tela_feita", "valor"]:
         val = getattr(body, f)
         if val is not None:
             updates[f] = val
