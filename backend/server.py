@@ -129,6 +129,7 @@ class ConcursoBase(BaseModel):
     deadline: str  # YYYY-MM-DD
     vagas: Optional[int] = None
     tela_feita: bool = False
+    prorrogado: bool = False
     valor: Optional[float] = None
 
 
@@ -142,7 +143,12 @@ class ConcursoUpdate(BaseModel):
     deadline: Optional[str] = None
     vagas: Optional[int] = None
     tela_feita: Optional[bool] = None
+    prorrogado: Optional[bool] = None
     valor: Optional[float] = None
+
+
+class BulkDeleteRequest(BaseModel):
+    ids: List[str]
 
 
 class Concurso(ConcursoBase):
@@ -651,6 +657,7 @@ def _doc_to_concurso(doc: dict) -> Concurso:
         deadline=doc.get("deadline", ""),
         vagas=doc.get("vagas"),
         tela_feita=doc.get("tela_feita", False),
+        prorrogado=doc.get("prorrogado", False),
         valor=doc.get("valor"),
         days_remaining=days,
         expired=days < 0,
@@ -676,6 +683,7 @@ async def create_concurso(body: ConcursoCreate, current_user: str = Depends(get_
         "deadline": body.deadline,
         "vagas": body.vagas,
         "tela_feita": bool(body.tela_feita),
+        "prorrogado": bool(body.prorrogado),
         "valor": body.valor,
         "last_daily_reminder_date": None,
         "created_at": now,
@@ -691,7 +699,7 @@ async def update_concurso(cid: str, body: ConcursoUpdate, current_user: str = De
     if not existing:
         raise HTTPException(status_code=404, detail="Concurso não encontrado")
     updates = {}
-    for f in ["name", "uf", "deadline", "vagas", "tela_feita", "valor"]:
+    for f in ["name", "uf", "deadline", "vagas", "tela_feita", "prorrogado", "valor"]:
         val = getattr(body, f)
         if val is not None:
             updates[f] = val
@@ -707,6 +715,14 @@ async def delete_concurso(cid: str, current_user: str = Depends(get_current_user
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Concurso não encontrado")
     return {"ok": True}
+
+
+@api_router.post("/concursos/bulk-delete")
+async def bulk_delete_concursos(body: BulkDeleteRequest, current_user: str = Depends(get_current_user)):
+    if not body.ids:
+        return {"deleted": 0}
+    res = await db.concursos.delete_many({"id": {"$in": body.ids}, "user_id": current_user})
+    return {"deleted": res.deleted_count}
 
 
 async def notify_concurso_reminder(concurso_doc: dict, days_remaining: int):
