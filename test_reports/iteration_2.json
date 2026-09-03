@@ -1,0 +1,36 @@
+{
+  "summary": "Regression testing of Concursos refactor (start_date -> vagas, new banca/prorrogado, bulk-delete, AI chat). Backend: 18/18 pytest cases PASSED covering list serialization (no leaked start_date), create full/minimal, PUT partial updates for vagas/banca/prorrogado (edge cases: empty body, unknown start_date field ignored, null vagas preserves value), multi-tenant isolation (concurso vs donas cross-user PUT/DELETE/list/bulk-delete all correctly rejected), bulk-delete edge cases (empty/nonexistent/mixed/cross-user), and AI chat flow (POST /api/ai/chat, GET history, DELETE clear, isolation). Frontend: Verified table headers show 'Vagas' + 'Banca' with no legacy 'Início' column, 22 seeded rows render, editing an old (legacy) concurso opens modal with empty banca field and prorrogado=NÃO as expected. No functional regressions detected.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "ConcursoModal", "issues": ["Escape key does not close the modal — only clicking overlay or 'Cancelar' button. Minor UX inconsistency."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_concursos_regression.py",
+    "/app/test_reports/pytest/concursos_regression.xml"
+  ],
+  "action_items": [
+    "(Optional/UX) Add Escape key handler to ConcursoModal to close on ESC.",
+    "(Behavioral doc) PUT with `vagas: null` currently preserves the old value because the update loop filters `if val is not None`. If the product needs to allow clearing vagas via API, backend must switch to Pydantic model_fields_set / model_dump(exclude_unset=True) instead of the getattr+None-check pattern. Same caveat applies to `banca`, `valor`, `deadline`, etc. — currently no way to clear them once set via PUT."
+  ],
+  "critical_code_review_comments": [
+    "server.py update_concurso (line ~705) uses `if val is not None` which is CORRECT for boolean fields but PREVENTS explicit clearing of optional fields (vagas/banca/valor). Consider `body.model_dump(exclude_unset=True)` for proper PATCH semantics.",
+    "Server /concursos list depends on `_days_to` running on real UTC-3 date; there are no unit tests for the days_remaining computation.",
+    "AI chat replays entire history via LlmChat.send_message for every request (line ~796). This doubles LLM cost linearly; consider persisting the LlmChat session instead of re-hydrating from Mongo.",
+    "Legacy seeded concursos lack `banca`/`prorrogado` fields on the Mongo document; `_doc_to_concurso` handles it with `.get(..., default)` which is fine, but a one-time backfill migration would keep documents uniform.",
+    "server.py is now 1013 lines and mixes auth, projects, concursos, telegram, AI, health-check — should be split into routers per resource."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_concursos_regression.py"
+  ],
+  "success_rate": {"backend": "100% (18/18)", "frontend": "100% on critical refactor checks"},
+  "test_credentials": "concurso/Seinao10@@ (module=concursos), donas/Seinao10@@ (module=vault) — both verified working.",
+  "seed_data_creation": "Tests create records with '[TESTE]' prefix and clean them up via bulk-delete fixture teardown. Verified no residual TEST data after run.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Reusable regression suite at /app/backend/tests/test_concursos_regression.py covers ALL concurso PUT edge cases, bulk-delete, AI chat, and multi-tenant isolation between users 'concurso' and 'donas'. Server date is Sep 3 2026 so ALL default seeded concursos (deadlines Jun-Aug 2026) are ENCERRADOS — must click TODOS filter to see rows in UI. The `filter-todos` testid is required (not `filter-all`). ConcursoModal does not close on Escape — click overlay or Cancelar. Original iteration_1.json covers Vault module (17 tests) which was not re-tested per request.",
+  "rca of the issue": "N/A — no bugs found. Refactor is clean."
+}
