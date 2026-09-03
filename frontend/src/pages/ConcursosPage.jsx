@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, Search, LogOut, Sun, Moon, Settings, Pencil, Trash2, ExternalLink, X } from "lucide-react";
+import { Plus, Search, LogOut, Sun, Moon, Settings, Pencil, Trash2, ExternalLink, X, Sparkles } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { toast } from "sonner";
 import SettingsModal from "@/components/SettingsModal";
+import AiChatPanel from "@/components/AiChatPanel";
 
 function formatBR(iso) {
   if (!iso) return "—";
@@ -37,6 +38,16 @@ function statusFor(days, expired) {
   return { label: "ABERTO", color: "#10b981", bg: "#10b98122" };
 }
 
+function vagasStyle(vagas) {
+  // color-coded vagas ranges
+  // < 500 → cinza | 500-999 → verde | 1000-1999 → âmbar | ≥ 2000 → vermelho bold
+  if (vagas == null) return { color: "var(--text-3)", weight: 500 };
+  if (vagas >= 2000) return { color: "#ef4444", weight: 800 };
+  if (vagas >= 1000) return { color: "#f59e0b", weight: 700 };
+  if (vagas >= 500) return { color: "#10b981", weight: 700 };
+  return { color: "#a1a1aa", weight: 500 };
+}
+
 export default function ConcursosPage() {
   const { user, logout } = useAuth();
   const { theme, toggle: toggleTheme } = useTheme();
@@ -47,6 +58,7 @@ export default function ConcursosPage() {
   const [editing, setEditing] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
@@ -75,7 +87,8 @@ export default function ConcursosPage() {
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
-        (c.uf || "").toLowerCase().includes(q)
+        (c.uf || "").toLowerCase().includes(q) ||
+        (c.banca || "").toLowerCase().includes(q)
       );
     });
   }, [items, search, filter]);
@@ -188,6 +201,9 @@ export default function ConcursosPage() {
           <button onClick={toggleTheme} className="btn-ghost" data-testid="theme-toggle-btn" title="Tema" style={{ padding: "8px 10px" }}>
             {theme === "dark" ? <Sun size={12} /> : <Moon size={12} />}
           </button>
+          <button onClick={() => setAiOpen(true)} className="btn-ghost" data-testid="ai-open-btn" title="Assistente IA" style={{ padding: "8px 10px" }}>
+            <Sparkles size={12} />
+          </button>
           <button onClick={() => setSettingsOpen(true)} className="btn-ghost" data-testid="settings-btn" title="Configurações" style={{ padding: "8px 10px" }}>
             <Settings size={12} />
           </button>
@@ -216,7 +232,7 @@ export default function ConcursosPage() {
             data-testid="search-input"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="buscar por nome ou UF..."
+            placeholder="buscar por nome, UF ou banca..."
             style={{ background: "var(--bg-2)", border: "1px solid var(--border)", color: "var(--text)", fontFamily: "JetBrains Mono", fontSize: 12, padding: "10px 12px 10px 36px", width: "100%", outline: "none" }}
           />
         </div>
@@ -275,6 +291,7 @@ export default function ConcursosPage() {
                   </th>
                   <th style={th()}>#</th>
                   <th style={{ ...th(), textAlign: "left" }}>Concurso</th>
+                  <th style={{ ...th(), textAlign: "left" }}>Banca</th>
                   <th style={th()}>UF</th>
                   <th style={th()}>Vagas</th>
                   <th style={th()}>Encerra</th>
@@ -288,6 +305,7 @@ export default function ConcursosPage() {
               <tbody>
                 {filtered.map((c, idx) => {
                   const st = statusFor(c.days_remaining, c.expired);
+                  const vs = vagasStyle(c.vagas);
                   return (
                     <tr key={c.id} data-testid={`concurso-row-${c.id}`} style={{ borderTop: "1px solid var(--border)", background: selectedIds.has(c.id) ? "#ef444410" : "transparent" }}>
                       <td style={td("center")}>
@@ -303,8 +321,11 @@ export default function ConcursosPage() {
                       <td style={td("left", "var(--text)")}>
                         <div style={{ fontWeight: 700 }}>{c.name}</div>
                       </td>
+                      <td style={td("left", "var(--text-2)")}>{c.banca || "—"}</td>
                       <td style={td("center", "var(--text-2)")}>{c.uf || "—"}</td>
-                      <td style={td("center", "var(--text)")}>{c.vagas != null ? c.vagas : "—"}</td>
+                      <td style={{ ...td("center"), color: vs.color, fontWeight: vs.weight }} data-testid={`vagas-${c.id}`}>
+                        {c.vagas != null ? c.vagas.toLocaleString("pt-BR") : "—"}
+                      </td>
                       <td style={td("center", "var(--text-2)")}>{formatBR(c.deadline)}</td>
                       <td style={td("center")}>
                         <span data-testid={`status-${c.id}`} style={{
@@ -364,6 +385,7 @@ export default function ConcursosPage() {
 
       <ConcursoModal open={modalOpen} initial={editing} onClose={() => setModalOpen(false)} onSave={onSave} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <AiChatPanel open={aiOpen} onClose={() => setAiOpen(false)} />
     </div>
   );
 }
@@ -387,7 +409,7 @@ function Stat({ label, value, color, testId }) {
 }
 
 function ConcursoModal({ open, initial, onClose, onSave }) {
-  const empty = { name: "", uf: "", deadline: "", tela_feita: false, prorrogado: false, valor: "" };
+  const empty = { name: "", uf: "", deadline: "", banca: "", tela_feita: false, prorrogado: false, valor: "" };
   const [form, setForm] = useState(empty);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
@@ -431,6 +453,7 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
         uf: (form.uf || "").trim(),
         deadline,
         vagas: form.vagas ? parseInt(form.vagas, 10) : null,
+        banca: (form.banca || "").trim() || null,
         tela_feita: !!form.tela_feita,
         prorrogado: !!form.prorrogado,
         valor: form.valor ? parseFloat(form.valor) : null,
@@ -460,6 +483,10 @@ function ConcursoModal({ open, initial, onClose, onSave }) {
           <div className="field">
             <label>UF</label>
             <input data-testid="cn-uf" value={form.uf} onChange={(e) => set("uf", e.target.value)} placeholder="MG / Nacional" />
+          </div>
+          <div className="field">
+            <label>Banca</label>
+            <input data-testid="cn-banca" value={form.banca || ""} onChange={(e) => set("banca", e.target.value)} placeholder="ex: FGV, Cebraspe, IBFC" />
           </div>
           <div className="field">
             <label>Vagas</label>

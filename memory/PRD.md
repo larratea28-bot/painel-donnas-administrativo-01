@@ -43,6 +43,9 @@ Solo developer/maker que mantém vários sites próprios (com painéis admin via
 - ✅ Inputs de data com máscara `dd/mm/aaaa` (paste-friendly) substituindo `type="date"`.
 - ✅ **[2026-02-28] Coluna "Prorrogado" (Sim/Não) em Concursos** — toggle inline igual "Tela Feita", persistido no backend (`prorrogado: bool`).
 - ✅ **[2026-02-28] Bulk delete em Concursos** — checkboxes por linha + master checkbox + barra "N SELECIONADO(S) · EXCLUIR SELECIONADOS", endpoint `POST /api/concursos/bulk-delete`.
+- ✅ **[2026-03-01] Coluna "Banca" em Concursos** — texto livre (FGV, Cebraspe, IBFC, VUNESP...), campo no modal, incluído na busca junto de nome/UF.
+- ✅ **[2026-03-01] Cores nas Vagas** por faixa: `<500` cinza, `500–999` verde, `1000–1999` âmbar, `≥2000` vermelho bold. Números formatados com separador BR (1.500).
+- ✅ **[2026-03-01] Assistente IA (Gemini 3.1 Pro via Emergent Universal Key)** — painel lateral direito com histórico persistente por usuário, contexto injetado com todos os concursos cadastrados. Endpoints: `POST /api/ai/chat`, `GET/DELETE /api/ai/history`. Coleção `ai_chats` no Mongo.
 
 ## Decisões tomadas / descartadas
 - ❌ **Auto-login via URL hash**: implementado e depois revertido por escolha do usuário (preferiu fluxo manual com clipboard).
