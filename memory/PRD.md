@@ -46,6 +46,7 @@ Solo developer/maker que mantém vários sites próprios (com painéis admin via
 - ✅ **[2026-03-01] Coluna "Banca" em Concursos** — texto livre (FGV, Cebraspe, IBFC, VUNESP...), campo no modal, incluído na busca junto de nome/UF.
 - ✅ **[2026-03-01] Cores nas Vagas** por faixa: `<500` cinza, `500–999` verde, `1000–1999` âmbar, `≥2000` vermelho bold. Números formatados com separador BR (1.500).
 - ✅ **[2026-03-01] Assistente IA (Gemini 3.1 Pro via Emergent Universal Key)** — painel lateral direito com histórico persistente por usuário, contexto injetado com todos os concursos cadastrados. Endpoints: `POST /api/ai/chat`, `GET/DELETE /api/ai/history`. Coleção `ai_chats` no Mongo.
+- ✅ **[2026-03-03] Refactor do backend** — `server.py` de 1013 linhas → 53 linhas. Split em `core.py`, `models.py`, `date_utils.py`, `telegram_service.py`, `seed.py` + `routers/{auth,settings,projects,concursos,ai}.py`. 35/35 pytest passa; comportamento 100% preservado.
 
 ## Decisões tomadas / descartadas
 - ❌ **Auto-login via URL hash**: implementado e depois revertido por escolha do usuário (preferiu fluxo manual com clipboard).
@@ -53,15 +54,17 @@ Solo developer/maker que mantém vários sites próprios (com painéis admin via
 - ⚠️ **Badge "Made with Emergent"**: não removível via código (controle de plataforma). Removível apenas via plano específico/suporte Emergent ou deploy fora da plataforma.
 
 ## Backlog / Próximos passos
-- **P1** — Verificar regressão do refactor `start_date` → `vagas` em Concursos (edge cases de update).
-- **P1** — Refatorar `server.py` (~900 linhas) em routers separados: `auth`, `vault`, `concursos`, `settings`.
 - **P1** — Import em massa: colar texto do bloco de notas e parsear projetos automaticamente.
+- **P1** — Autopreencher modal do concurso a partir de texto colado do edital (IA extrai nome/banca/vagas/deadline).
 - **P1** — Tags coloridas dedicadas + agrupamento visual por categoria.
+- **P2** — Chips clicáveis nas respostas da IA (rola até linha + abre edição).
+- **P2** — Stat "PRORROGADOS" no header do Concursos (contador dedicado).
 - **P2** — Histórico de uptime 24h por projeto (mini gráfico).
 - **P2** — Geração de QR code para login mobile rápido.
+- **P2** — ESC fecha ConcursoModal (UX minor).
 - **P3** — Backup/export criptografado do vault inteiro.
 - **P3** — Multi-usuário com permissões por projeto.
-- **P3** — Filtro/stat "Prorrogados" no header do Concursos (contador dedicado).
+- **P3** — Filtro por banca dedicado no Concursos.
 
 ## Files
 - Backend: `/app/backend/server.py`, `/app/backend/.env`, `/app/backend/requirements.txt`

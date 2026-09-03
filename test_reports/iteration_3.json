@@ -1,0 +1,27 @@
+{
+  "summary": "Post-refactor backend validation. Ran full existing pytest suite (35/35 PASS) plus targeted curl smoke tests for the 3 seed users, settings/telegram GET/PUT/test flow, concursos seed count and 401 protection. All endpoints behave identically to pre-refactor baseline. No import errors, background loops started cleanly.",
+  "backend_issues": { "critical": [], "minor": [] },
+  "frontend_issues": { "ui_bugs": [], "integration_issues": [], "design_issues": [] },
+  "test_report_links": [
+    "/app/backend/tests/test_vault_api.py",
+    "/app/backend/tests/test_concursos_regression.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Refactor into core.py / models.py / date_utils.py / telegram_service.py / seed.py / routers/* is clean; server.py entrypoint is now ~53 lines and only wires routers and lifespan.",
+    "background loops (health_check_loop, concursos_reminder_loop) start via lifespan and log 'background loops started' — verified in supervisor logs.",
+    "Fernet encryption for project credentials and telegram bot_token confirmed at rest; decrypted only for owner.",
+    "seed_users is idempotent (multiple restarts logged without duplicate insert errors); all 3 admin users (donas/campanha/concurso) authenticate with correct modules (vault, vault, concursos).",
+    "Cross-user isolation preserved (donas cannot see concurso items — covered by test_donas_list_isolated_from_concurso and cross-user PUT/DELETE 404 tests).",
+    "Minor nit: /api/settings/telegram/test returns 422 (Pydantic) when body is completely omitted vs 400 when body is {} — acceptable FastAPI behavior, not a regression."
+  ],
+  "updated_files": [],
+  "success_rate": { "backend": "100%", "frontend": "not tested (per request)" },
+  "test_credentials": "donas/Seinao10@@ (vault), campanha/Seinao10@@ (vault), concurso/Seinao10@@ (concursos) — all working",
+  "seed_data_creation": "None created by testing agent beyond what tests self-manage; 22 seed concursos verified present for 'concurso' user; test-created [TESTE] rows are cleaned up by tests themselves.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Refactor validated end-to-end. Use /app/backend/tests/test_vault_api.py and test_concursos_regression.py as regression suite. Auth uses username/password (not email). Bearer JWT. 3 seed admins auto-created on startup. Telegram token is Fernet-encrypted; test endpoint expects at least an empty JSON body ({}) — returns 400 when credentials missing.",
+  "rca_of_the_issue": "N/A — refactor is behavior-preserving as intended."
+}
